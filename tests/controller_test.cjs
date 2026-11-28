@@ -208,11 +208,17 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
     assert.equal(poem.nodes['christmas-poem-next'].disabled, false);
     assert.deepEqual(JSON.parse(JSON.stringify(poem.socket.sent.at(-1))),
         {type:'marquee_text',text:'First line Second line'});
+    assert.equal(poem.nodes['christmas-poem-preview'].hidden, false);
+    assert.equal(poem.nodes['christmas-poem-preview'].textContent, 'First line\nSecond line');
     const firstPoemUrl = poemUrls.at(-1);
     poem.nodes['christmas-poem-next'].listeners.click();
     await new Promise(setImmediate);
     assert.equal(poem.nodes['christmas-poem-next'].disabled, false);
     assert.notEqual(poemUrls.at(-1), firstPoemUrl);
     assert.match(poem.nodes['christmas-poem-status'].textContent, /Quelle/);
+    poem.nodes['christmas-poem-enabled'].checked = false;
+    poem.nodes['christmas-poem-enabled'].listeners.change();
+    assert.equal(poem.nodes['christmas-poem-preview'].hidden, true);
+    assert.equal(poem.nodes['christmas-poem-preview'].textContent, '');
     console.log('PASS: daily poem can be changed while it is running');
 })().catch(error => { console.error(error); process.exitCode = 1; });

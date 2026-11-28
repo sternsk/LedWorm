@@ -20,6 +20,10 @@
         input[type="text"] { flex: 1; padding: 10px; border-radius: 4px; border: 1px solid #555; background: #444; color: #fff; font-size: 16px; }
         input[type="time"] { padding: 8px; border-radius: 4px; border: 1px solid #555; background: #444; color: #fff; font-size: 16px; color-scheme: dark; }
         input[type="text"]:focus { border-color: #00ffff; outline: none; }
+        #christmas-poem-preview { max-height: 240px; overflow-y: auto; margin: 12px 0 0; padding: 12px;
+            border: 1px solid #555; border-radius: 4px; background: #222; color: #eee;
+            text-align: left; white-space: pre-wrap; font-family: Georgia, serif; line-height: 1.5; }
+        #christmas-poem-preview[hidden] { display: none; }
         #image-preview { width: 300px; max-width: 100%; aspect-ratio: 5 / 4; margin: 12px auto;
             display: block; background: #000; border: 1px solid #555; image-rendering: pixelated; }
         
@@ -179,6 +183,7 @@
                 Gedicht wechseln
             </button>
             <p id="christmas-poem-status" role="status" aria-live="polite"></p>
+            <div id="christmas-poem-preview" hidden tabindex="0" aria-label="Vorschau des ausgewählten Gedichts"></div>
             <div style="display:flex; align-items:center; justify-content:center; gap:12px; margin-top:16px;">
                 <label for="alarm-time">Weckzeit:</label>
                 <input type="time" id="alarm-time" value="07:00" disabled>
@@ -293,6 +298,7 @@
         const christmasPoemEnabled = document.getElementById('christmas-poem-enabled');
         const christmasPoemNext = document.getElementById('christmas-poem-next');
         const christmasPoemStatus = document.getElementById('christmas-poem-status');
+        const christmasPoemPreview = document.getElementById('christmas-poem-preview');
         const alarmTime = document.getElementById('alarm-time');
         const alarmEnabled = document.getElementById('alarm-enabled');
         const alarmStatus = document.getElementById('alarm-status');
@@ -412,6 +418,8 @@
         function stopDailyPoem(clearDisplay) {
             christmasPoemEnabled.checked = false;
             christmasPoemNext.disabled = true;
+            christmasPoemPreview.hidden = true;
+            christmasPoemPreview.textContent = '';
             if (clearDisplay && ws && ws.readyState === WebSocket.OPEN)
                 ws.send(JSON.stringify({type:'marquee_text', text:''}));
         }
@@ -432,6 +440,8 @@
             if (useDailySelection || poemIndex < 0) poemIndex = day % christmasPoems.length;
             const title = christmasPoems[poemIndex];
             christmasPoemNext.disabled = true;
+            christmasPoemPreview.hidden = true;
+            christmasPoemPreview.textContent = '';
             christmasPoemStatus.textContent = `Lade "${title}" von Wikisource ...`;
             try {
                 const url = 'https://de.wikisource.org/w/api.php?action=parse&prop=text&format=json&origin=*&page=' +
@@ -443,17 +453,22 @@
                 const document = new DOMParser().parseFromString(data.parse.text['*'], 'text/html');
                 const poems = [...document.querySelectorAll('.poem')];
                 if (!poems.length) throw new Error('poem missing');
-                const text = asciiPoem(poems.map(node => node.textContent).join('\n'));
+                const previewText = poems.map(node => node.textContent.trim()).join('\n\n');
+                const text = asciiPoem(previewText);
                 if (!text) throw new Error('poem empty');
                 if (text.length > 4096) throw new Error('poem too long');
                 clockEnabled.checked = false;
                 snowflakeEnabled.checked = false;
                 christmasPoemStatus.textContent = `${title} - Quelle: de.wikisource.org`;
+                christmasPoemPreview.textContent = previewText;
+                christmasPoemPreview.hidden = false;
                 ws.send(JSON.stringify({type:'marquee_text', text}));
                 christmasPoemNext.disabled = false;
             } catch (error) {
                 christmasPoemEnabled.checked = false;
                 christmasPoemNext.disabled = true;
+                christmasPoemPreview.hidden = true;
+                christmasPoemPreview.textContent = '';
                 christmasPoemStatus.textContent = error.message === 'page missing'
                     ? `Wikisource-Seite "${title}" wurde nicht gefunden.`
                     : error.message === 'poem missing'
