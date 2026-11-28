@@ -19,6 +19,7 @@ static char marquee_text[MARQUEE_TEXT_MAX + 1] = "L e d w o r m";
 static uint32_t marquee_version = 0;
 static uint32_t marquee_rendered_version = 0;
 static uint64_t marquee_started = 0;
+static uint8_t marquee_speed = MARQUEE_SPEED_DEFAULT;
 static bool clock_enabled = false;
 static bool snowflake_enabled = false;
 static uint64_t snowflake_started = 0;
@@ -278,6 +279,7 @@ void resetPlayersForTest() {
     marquee_text[0] = '\0';
     marquee_version = marquee_rendered_version = 0;
     marquee_started = 0;
+    marquee_speed = MARQUEE_SPEED_DEFAULT;
     clock_enabled = false;
     snowflake_enabled = false;
     snowflake_started = 0;
@@ -358,6 +360,17 @@ bool setMarqueeText(const char *text) {
         clock_enabled = false;
         snowflake_enabled = false;
     }
+    xSemaphoreGive(playerMutex);
+    return true;
+}
+
+bool setMarqueeSpeed(double pixels_per_second) {
+    if (!std::isfinite(pixels_per_second) ||
+        pixels_per_second < MARQUEE_SPEED_MIN || pixels_per_second > MARQUEE_SPEED_MAX ||
+        std::floor(pixels_per_second) != pixels_per_second || playerMutex == nullptr ||
+        xSemaphoreTake(playerMutex, portMAX_DELAY) != pdTRUE) return false;
+    marquee_speed = static_cast<uint8_t>(pixels_per_second);
+    ++marquee_version;
     xSemaphoreGive(playerMutex);
     return true;
 }
@@ -477,7 +490,7 @@ void updateMarqueeFrame(uint64_t now, marquee_frame_t &frame) {
         frame.initial_animation = marquee_version == 0;
         const unsigned width = unsigned(length * 6 - 1);
         const unsigned travel = MATRIX_WIDTH + width + 6;
-        const unsigned phase = unsigned((now - marquee_started) / 120000) % travel;
+        const unsigned phase = unsigned((now - marquee_started) * marquee_speed / 1000000) % travel;
         frame.x = int16_t(MATRIX_WIDTH) - int16_t(phase);
         frame.active = true;
     }
@@ -513,7 +526,7 @@ bool getPlayerState(int socketFd, player_state_t &state) {
     if (own) state = {own->player_id, own->worm.x_position, own->worm.y_position,
                      own->worm.length, own->worm.brightness, count, own->score,
                      clock_enabled, alarm_enabled, alarm_hour, alarm_minute,
-                     snowflake_enabled};
+                     snowflake_enabled, marquee_speed};
     xSemaphoreGive(playerMutex);
     return own != nullptr;
 }

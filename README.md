@@ -105,7 +105,8 @@ Das Controller-GUI besitzt außerdem ein Lauftextfeld. Eine Nachricht der Form
 32 druckbaren ASCII-Zeichen; ein leerer Text beendet ihn. Der ESP32 zeichnet
 Großbuchstaben, Ziffern und einige Satzzeichen als 5×7-Schrift. Kleinbuchstaben
 werden groß dargestellt, unbekannte druckbare Zeichen als Fragezeichen. Der
-Text läuft mit einer Spalte pro 120 ms von rechts nach links durch die mittleren
+Text läuft mit der im Controller einstellbaren Geschwindigkeit von 2 bis 20
+Pixeln pro Sekunde von rechts nach links durch die mittleren
 sieben Matrixzeilen und wiederholt sich nach einer kurzen Pause. Er wird in
 dezentem Weiß über Würmern, Vitaminen und Flächen gezeichnet.
 

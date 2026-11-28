@@ -34,13 +34,16 @@ function client(options = {}) {
 const a = client(), b = client();
 assert.equal(a.socket.url, 'ws://ledworm.test:8080/ws');
 assert.equal(a.socket.sent[0].type, 'state');
-a.receive({id:1,score:0,length:8,brightness:63,count:2});
+a.receive({id:1,score:0,length:8,brightness:63,count:2,marquee_speed:8});
 b.receive({id:2,score:7,length:8,brightness:200,count:2});
 assert.equal(a.nodes['worm-score'].textContent, 0);
 assert.equal(b.nodes['worm-score'].textContent, 7);
 assert.equal(a.nodes['worm-length'].textContent, 8);
 assert.equal(a.nodes['value-slider'].disabled, false);
 assert.equal(a.nodes['marquee-send'].disabled, false);
+assert.equal(a.nodes['marquee-speed'].disabled, false);
+assert.equal(a.nodes['marquee-speed'].value, 8);
+assert.equal(a.nodes['marquee-speed-value'].textContent, '8 Pixel/s');
 assert.equal(a.nodes['clock-enabled'].disabled, false);
 assert.equal(a.nodes['snowflake-enabled'].disabled, false);
 assert.equal(a.nodes['christmas-poem-enabled'].disabled, false);
@@ -70,6 +73,11 @@ a.nodes['marquee-form'].onsubmit({preventDefault(){}});
 assert.deepEqual(JSON.parse(JSON.stringify(a.socket.sent.at(-1))),
     {type:'marquee_text',text:'HELLO 42!'});
 assert.match(a.nodes['marquee-status'].textContent, /angezeigt/);
+a.nodes['marquee-speed'].value = '14';
+a.nodes['marquee-speed'].listeners.input();
+assert.deepEqual(JSON.parse(JSON.stringify(a.socket.sent.at(-1))),
+    {type:'marquee_speed',speed:14});
+assert.equal(a.nodes['marquee-speed-value'].textContent, '14 Pixel/s');
 a.nodes['marquee-text'].value = '';
 a.nodes['marquee-form'].onsubmit({preventDefault(){}});
 assert.deepEqual(JSON.parse(JSON.stringify(a.socket.sent.at(-1))),
@@ -102,6 +110,7 @@ a.socket.readyState = 3; a.socket.onclose();
 assert.equal(a.intervals.size, 0);
 assert.equal(a.nodes['value-slider'].disabled, true);
 assert.equal(a.nodes['marquee-send'].disabled, true);
+assert.equal(a.nodes['marquee-speed'].disabled, true);
 assert.equal(a.nodes['clock-enabled'].disabled, true);
 assert.equal(a.nodes['snowflake-enabled'].disabled, true);
 assert.equal(a.nodes['christmas-poem-enabled'].disabled, true);

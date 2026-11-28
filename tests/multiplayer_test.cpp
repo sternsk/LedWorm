@@ -236,11 +236,18 @@ static void marquee() {
     assert(setMarqueeText("HI"));
     updateMarqueeFrame(1000000, frame);
     assert(frame.active && frame.x == MATRIX_WIDTH && strcmp(frame.text, "HI") == 0);
-    updateMarqueeFrame(1120000, frame);
+    updateMarqueeFrame(1125000, frame);
     assert(frame.x == MATRIX_WIDTH - 1);
     const unsigned width = 11, travel = MATRIX_WIDTH + width + 6;
-    updateMarqueeFrame(1000000 + uint64_t(travel) * 120000, frame);
+    updateMarqueeFrame(1000000 + uint64_t(travel) * 125000, frame);
     assert(frame.x == MATRIX_WIDTH);
+    assert(!setMarqueeSpeed(1));
+    assert(!setMarqueeSpeed(21));
+    assert(!setMarqueeSpeed(8.5));
+    assert(setMarqueeSpeed(20));
+    updateMarqueeFrame(1800000, frame);
+    updateMarqueeFrame(1850000, frame);
+    assert(frame.x == MATRIX_WIDTH - 1);
     assert(!setMarqueeText("Gr\xc3\xbc\xc3\x9f"));
     std::string oversized_marquee(MARQUEE_TEXT_MAX + 1, 'X');
     assert(!setMarqueeText(oversized_marquee.c_str()));
@@ -250,8 +257,9 @@ static void marquee() {
     assert(frame.active && strlen(frame.text) == long_marquee.size());
 
     assert(setMarqueeText("H"));
+    assert(setMarqueeSpeed(MARQUEE_SPEED_DEFAULT));
     updateMarqueeFrame(2000000, frame);
-    updateMarqueeFrame(2000000 + uint64_t(MATRIX_WIDTH) * 120000, frame);
+    updateMarqueeFrame(2000000 + uint64_t(MATRIX_WIDTH) * 125000, frame);
     assert(frame.x == 0);
     MatrixRenderer renderer;
     renderer.render(nullptr, 0, {0, 0, 0}, nullptr, &frame);

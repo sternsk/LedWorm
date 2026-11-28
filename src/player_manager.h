@@ -54,6 +54,9 @@ struct vitamin_frame_t {
 // Complete daily poems fit here. The render task keeps its frame in static
 // storage so this buffer does not consume FreeRTOS stack space.
 constexpr size_t MARQUEE_TEXT_MAX = 4096;
+constexpr uint8_t MARQUEE_SPEED_MIN = 2;
+constexpr uint8_t MARQUEE_SPEED_MAX = 20;
+constexpr uint8_t MARQUEE_SPEED_DEFAULT = 8;
 struct marquee_frame_t {
     bool active = false;
     bool initial_animation = false;
@@ -82,6 +85,7 @@ struct snowflake_frame_t {
 size_t updatePlayerFrames(uint64_t now, player_frame_t *frames, size_t capacity,
                           vitamin_frame_t *vitamin = nullptr);
 bool setMarqueeText(const char *text);
+bool setMarqueeSpeed(double pixels_per_second);
 void updateMarqueeFrame(uint64_t now, marquee_frame_t &frame);
 bool setClockEnabled(bool enabled);
 void updateClockFrame(clock_frame_t &frame);
@@ -103,6 +107,7 @@ struct player_state_t {
     uint8_t alarm_hour;
     uint8_t alarm_minute;
     bool snowflake_enabled;
+    uint8_t marquee_speed;
 };
 
 bool updateBrightness(int client_fd, double value);

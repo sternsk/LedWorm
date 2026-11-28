@@ -165,6 +165,11 @@
                     <button type="submit" id="marquee-send" disabled>Anzeigen</button>
                 </div>
                 <small>Bis zu 32 Zeichen. Ein leeres Feld beendet den Lauftext.</small>
+                <label for="marquee-speed" style="display:block; margin-top:12px;">
+                    Geschwindigkeit: <output id="marquee-speed-value">8 Pixel/s</output>
+                </label>
+                <input type="range" id="marquee-speed" min="2" max="20" value="8" disabled
+                       style="writing-mode:horizontal-tb; width:100%; height:auto; margin-top:8px;">
                 <p id="marquee-status" role="status" aria-live="polite"></p>
             </form>
             <label style="display:flex; align-items:center; justify-content:center; gap:8px;">
@@ -293,6 +298,8 @@
         const marqueeText = document.getElementById('marquee-text');
         const marqueeSend = document.getElementById('marquee-send');
         const marqueeStatus = document.getElementById('marquee-status');
+        const marqueeSpeed = document.getElementById('marquee-speed');
+        const marqueeSpeedValue = document.getElementById('marquee-speed-value');
         const clockEnabled = document.getElementById('clock-enabled');
         const snowflakeEnabled = document.getElementById('snowflake-enabled');
         const christmasPoemEnabled = document.getElementById('christmas-poem-enabled');
@@ -519,6 +526,13 @@
             ws.send(JSON.stringify({type:'marquee_text', text}));
             marqueeStatus.textContent = text ? 'Lauftext wird angezeigt.' : 'Lauftext wurde beendet.';
         };
+
+        marqueeSpeed.addEventListener('input', () => {
+            const speed = Number(marqueeSpeed.value);
+            marqueeSpeedValue.textContent = `${speed} Pixel/s`;
+            if (ws && ws.readyState === WebSocket.OPEN)
+                ws.send(JSON.stringify({type:'marquee_speed', speed}));
+        });
         
         let stateTimer, poemDateTimer;
         let haveState = false;
@@ -531,6 +545,7 @@
             ws.onopen = () => {
                 connectionState.textContent = 'Verbunden';
                 marqueeSend.disabled = false;
+                marqueeSpeed.disabled = false;
                 clockEnabled.disabled = false;
                 snowflakeEnabled.disabled = false;
                 christmasPoemEnabled.disabled = false;
@@ -568,6 +583,10 @@
                 clockEnabled.checked = data.clock_enabled === true;
                 snowflakeEnabled.checked = data.snowflake_enabled === true;
                 alarmEnabled.checked = data.alarm_enabled === true;
+                if (Number.isInteger(data.marquee_speed)) {
+                    marqueeSpeed.value = data.marquee_speed;
+                    marqueeSpeedValue.textContent = `${data.marquee_speed} Pixel/s`;
+                }
                 if (Number.isInteger(data.alarm_hour) && Number.isInteger(data.alarm_minute)) {
                     alarmTime.value = `${String(data.alarm_hour).padStart(2,'0')}:${String(data.alarm_minute).padStart(2,'0')}`;
                 }
@@ -593,6 +612,7 @@
                 brightnessPreview.textContent = '–';
                 valueSlider.disabled = true;
                 marqueeSend.disabled = true;
+                marqueeSpeed.disabled = true;
                 clockEnabled.disabled = true;
                 snowflakeEnabled.disabled = true;
                 christmasPoemEnabled.disabled = true;
