@@ -27,8 +27,10 @@ static size_t max_open_sockets = 0;
 static esp_err_t image_upload_handler(httpd_req_t *req) {
     constexpr size_t frame_size = MATRIX_CELL_COUNT * 3;
     if (req->content_len != frame_size) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
-                                   "Expected a 20x16 RGB image");
+        char message[64];
+        snprintf(message, sizeof(message), "Expected a %ux%u RGB image",
+                 unsigned(MATRIX_WIDTH), unsigned(MATRIX_HEIGHT));
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, message);
     }
     uint8_t frame[frame_size];
     size_t received = 0;
@@ -90,20 +92,21 @@ static esp_err_t send_player_state(httpd_req_t *req) {
     if (!getPlayerState(httpd_req_to_sockfd(req), state)) return ESP_FAIL;
     wifi_mode_t mode;
     const bool can_reset_wifi = esp_wifi_get_mode(&mode) == ESP_OK && mode == WIFI_MODE_STA;
-    char json[480];
+    char json[540];
     int length = snprintf(json, sizeof(json),
         "{\"type\":\"player_state\",\"id\":%lu,\"x\":%.3f,\"y\":%.3f,"
         "\"length\":%u,\"brightness\":%u,\"count\":%u,\"score\":%lu,"
         "\"can_reset_wifi\":%s,\"clock_enabled\":%s,\"snowflake_enabled\":%s,"
         "\"alarm_enabled\":%s,\"alarm_hour\":%u,\"alarm_minute\":%u,"
-        "\"marquee_speed\":%u}",
+        "\"marquee_speed\":%u,\"matrix_width\":%u,\"matrix_height\":%u}",
         static_cast<unsigned long>(state.player_id), state.x, state.y,
         unsigned(state.length), unsigned(state.brightness), unsigned(state.active_players),
         static_cast<unsigned long>(state.score),
         can_reset_wifi ? "true" : "false", state.clock_enabled ? "true" : "false",
         state.snowflake_enabled ? "true" : "false",
         state.alarm_enabled ? "true" : "false", unsigned(state.alarm_hour),
-        unsigned(state.alarm_minute), unsigned(state.marquee_speed));
+        unsigned(state.alarm_minute), unsigned(state.marquee_speed),
+        unsigned(MATRIX_WIDTH), unsigned(MATRIX_HEIGHT));
     if (length < 0 || size_t(length) >= sizeof(json)) return ESP_FAIL;
     httpd_ws_frame_t frame = {};
     frame.type = HTTPD_WS_TYPE_TEXT;

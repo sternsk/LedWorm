@@ -21,6 +21,7 @@ function client(options = {}) {
                 addEventListener(type, callback){this.listeners[type] = callback;}};
         }},
         DOMParser: options.DOMParser,
+        createImageBitmap: options.createImageBitmap,
         setInterval(fn) { const id = intervals.size + 1; intervals.set(id,fn); return id; },
         clearInterval(id) { intervals.delete(id); },
         setTimeout(fn) { if (options.immediateTimers) fn(); else timeouts.push(fn); },
@@ -34,7 +35,8 @@ function client(options = {}) {
 const a = client(), b = client();
 assert.equal(a.socket.url, 'ws://ledworm.test:8080/ws');
 assert.equal(a.socket.sent[0].type, 'state');
-a.receive({id:1,score:0,length:8,brightness:63,count:2,marquee_speed:8});
+a.receive({id:1,score:0,length:8,brightness:63,count:2,marquee_speed:8,
+    matrix_width:16,matrix_height:16});
 b.receive({id:2,score:7,length:8,brightness:200,count:2});
 assert.equal(a.nodes['worm-score'].textContent, 0);
 assert.equal(b.nodes['worm-score'].textContent, 7);
@@ -44,6 +46,11 @@ assert.equal(a.nodes['marquee-send'].disabled, false);
 assert.equal(a.nodes['marquee-speed'].disabled, false);
 assert.equal(a.nodes['marquee-speed'].value, 8);
 assert.equal(a.nodes['marquee-speed-value'].textContent, '8 Pixel/s');
+assert.equal(a.nodes['image-send'].disabled, false);
+assert.equal(a.nodes['image-preview'].width, 16);
+assert.equal(a.nodes['image-preview'].height, 16);
+assert.equal(a.nodes['image-preview'].style.aspectRatio, '16 / 16');
+assert.match(a.nodes['image-size-help'].textContent, /16 × 16/);
 assert.equal(a.nodes['clock-enabled'].disabled, false);
 assert.equal(a.nodes['snowflake-enabled'].disabled, false);
 assert.equal(a.nodes['christmas-poem-enabled'].disabled, false);
@@ -111,6 +118,7 @@ assert.equal(a.intervals.size, 0);
 assert.equal(a.nodes['value-slider'].disabled, true);
 assert.equal(a.nodes['marquee-send'].disabled, true);
 assert.equal(a.nodes['marquee-speed'].disabled, true);
+assert.equal(a.nodes['image-send'].disabled, true);
 assert.equal(a.nodes['clock-enabled'].disabled, true);
 assert.equal(a.nodes['snowflake-enabled'].disabled, true);
 assert.equal(a.nodes['christmas-poem-enabled'].disabled, true);
@@ -230,4 +238,31 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
     assert.equal(poem.nodes['christmas-poem-preview'].hidden, true);
     assert.equal(poem.nodes['christmas-poem-preview'].textContent, '');
     console.log('PASS: daily poem can be changed while it is running');
+
+    let uploadedImage;
+    const image = client({
+        createImageBitmap: async () => ({width:10,height:10,close(){}}),
+        fetch: async (url, options) => {
+            assert.equal(url, '/api/image');
+            uploadedImage = options.body;
+            return {ok:true};
+        }
+    });
+    image.receive({...state, matrix_width:3, matrix_height:2});
+    const drawCalls = [];
+    image.nodes['image-preview'].getContext = () => ({
+        fillStyle:'', imageSmoothingEnabled:false,
+        fillRect(...args) { drawCalls.push(['fill', ...args]); },
+        drawImage(...args) { drawCalls.push(['draw', ...args.slice(1)]); },
+        getImageData(x, y, width, height) {
+            assert.deepEqual([x, y, width, height], [0, 0, 3, 2]);
+            return {data:new Uint8ClampedArray(3 * 2 * 4).fill(255)};
+        }
+    });
+    image.nodes['image-file'].files = [{}];
+    await image.nodes['image-form'].onsubmit({preventDefault(){}});
+    assert.equal(uploadedImage.length, 3 * 2 * 3);
+    assert.deepEqual(drawCalls[0], ['fill', 0, 0, 3, 2]);
+    assert.deepEqual(drawCalls[1], ['draw', 0, 0, 2, 2]);
+    console.log('PASS: image preview and RGB upload use the reported matrix dimensions');
 })().catch(error => { console.error(error); process.exitCode = 1; });

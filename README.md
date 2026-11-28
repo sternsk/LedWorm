@@ -83,7 +83,9 @@ Ein Helligkeitskommando erhält ebenfalls den bestätigten Serverzustand zurück
 Im Controller kann außerdem eine Bilddatei ausgewählt werden. Der Browser
 skaliert sie unter Beibehaltung des Seitenverhältnisses auf die sichtbaren
 20×16 Pixel, füllt freie Bereiche schwarz und sendet den RGB888-Frame per
-`POST /api/image`. Das Bild ersetzt die normale Matrixausgabe, bis ein neues
+`POST /api/image`. Der Controller liest die aktuelle logische Matrixgröße vom
+Gerät und skaliert Vorschau und RGB-Daten automatisch passend. Das Bild ersetzt
+die normale Matrixausgabe, bis ein neues
 Bild gesendet oder die Anzeige mit `POST /api/image/clear` beendet wird.
 
 Die Option **Animierte Koch-Schneeflocke anzeigen** übernimmt die Matrix und

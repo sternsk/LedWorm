@@ -24,7 +24,7 @@
             border: 1px solid #555; border-radius: 4px; background: #222; color: #eee;
             text-align: left; white-space: pre-wrap; font-family: Georgia, serif; line-height: 1.5; }
         #christmas-poem-preview[hidden] { display: none; }
-        #image-preview { width: 300px; max-width: 100%; aspect-ratio: 5 / 4; margin: 12px auto;
+        #image-preview { width: 300px; max-width: 100%; aspect-ratio: 1 / 1; margin: 12px auto;
             display: block; background: #000; border: 1px solid #555; image-rendering: pixelated; }
         
         button { background: #00ffff; color: #222; border: none; padding: 12px 24px; font-size: 16px; font-weight: bold; border-radius: 4px; cursor: pointer; transition: background 0.2s; }
@@ -203,12 +203,12 @@
             <form id="image-form">
                 <label for="image-file">Bild auf der Matrix anzeigen:</label>
                 <input type="file" id="image-file" accept="image/*" required>
-                <canvas id="image-preview" width="20" height="16" aria-label="Vorschau"></canvas>
+                <canvas id="image-preview" width="16" height="16" aria-label="Vorschau"></canvas>
                 <div class="input-group">
-                    <button type="submit" id="image-send">Bild anzeigen</button>
+                    <button type="submit" id="image-send" disabled>Bild anzeigen</button>
                     <button type="button" id="image-clear">Bild beenden</button>
                 </div>
-                <small>Das Bild wird proportional auf 20 × 16 Pixel verkleinert.</small>
+                <small id="image-size-help">Matrixgröße wird ermittelt …</small>
                 <p id="image-status" role="status" aria-live="polite"></p>
             </form>
         </div>
@@ -315,21 +315,23 @@
         const imageStatus = document.getElementById('image-status');
         const imageSend = document.getElementById('image-send');
         const imageClear = document.getElementById('image-clear');
+        const imageSizeHelp = document.getElementById('image-size-help');
+        let matrixWidth = 0, matrixHeight = 0;
 
         async function imageToRgb(file) {
             const bitmap = await createImageBitmap(file);
             const context = imagePreview.getContext('2d', {willReadFrequently:true});
             context.fillStyle = '#000';
-            context.fillRect(0, 0, 20, 16);
-            const scale = Math.min(20 / bitmap.width, 16 / bitmap.height);
+            context.fillRect(0, 0, matrixWidth, matrixHeight);
+            const scale = Math.min(matrixWidth / bitmap.width, matrixHeight / bitmap.height);
             const width = Math.max(1, Math.round(bitmap.width * scale));
             const height = Math.max(1, Math.round(bitmap.height * scale));
             context.imageSmoothingEnabled = true;
-            context.drawImage(bitmap, Math.floor((20 - width) / 2), Math.floor((16 - height) / 2),
+            context.drawImage(bitmap, Math.floor((matrixWidth - width) / 2), Math.floor((matrixHeight - height) / 2),
                               width, height);
             bitmap.close();
-            const rgba = context.getImageData(0, 0, 20, 16).data;
-            const rgb = new Uint8Array(20 * 16 * 3);
+            const rgba = context.getImageData(0, 0, matrixWidth, matrixHeight).data;
+            const rgb = new Uint8Array(matrixWidth * matrixHeight * 3);
             for (let source = 0, target = 0; source < rgba.length; source += 4) {
                 const alpha = rgba[source + 3] / 255;
                 rgb[target++] = Math.round(rgba[source] * alpha);
@@ -587,6 +589,16 @@
                     marqueeSpeed.value = data.marquee_speed;
                     marqueeSpeedValue.textContent = `${data.marquee_speed} Pixel/s`;
                 }
+                if (Number.isInteger(data.matrix_width) && data.matrix_width > 0 &&
+                    Number.isInteger(data.matrix_height) && data.matrix_height > 0) {
+                    matrixWidth = data.matrix_width;
+                    matrixHeight = data.matrix_height;
+                    imagePreview.width = matrixWidth;
+                    imagePreview.height = matrixHeight;
+                    imagePreview.style.aspectRatio = `${matrixWidth} / ${matrixHeight}`;
+                    imageSizeHelp.textContent = `Das Bild wird proportional auf ${matrixWidth} × ${matrixHeight} Pixel verkleinert.`;
+                    imageSend.disabled = false;
+                }
                 if (Number.isInteger(data.alarm_hour) && Number.isInteger(data.alarm_minute)) {
                     alarmTime.value = `${String(data.alarm_hour).padStart(2,'0')}:${String(data.alarm_minute).padStart(2,'0')}`;
                 }
@@ -612,6 +624,7 @@
                 brightnessPreview.textContent = '–';
                 valueSlider.disabled = true;
                 marqueeSend.disabled = true;
+                imageSend.disabled = true;
                 marqueeSpeed.disabled = true;
                 clockEnabled.disabled = true;
                 snowflakeEnabled.disabled = true;
