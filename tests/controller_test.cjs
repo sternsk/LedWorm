@@ -20,6 +20,7 @@ function client(options = {}) {
             return nodes[id] ??= {style:{},disabled:true,textContent:'',value:'63',listeners:{},
                 addEventListener(type, callback){this.listeners[type] = callback;}};
         }},
+        DOMParser: options.DOMParser,
         setInterval(fn) { const id = intervals.size + 1; intervals.set(id,fn); return id; },
         clearInterval(id) { intervals.delete(id); },
         setTimeout(fn) { if (options.immediateTimers) fn(); else timeouts.push(fn); },
@@ -43,6 +44,7 @@ assert.equal(a.nodes['marquee-send'].disabled, false);
 assert.equal(a.nodes['clock-enabled'].disabled, false);
 assert.equal(a.nodes['snowflake-enabled'].disabled, false);
 assert.equal(a.nodes['christmas-poem-enabled'].disabled, false);
+assert.equal(a.nodes['christmas-poem-next'].disabled, true);
 assert.equal(a.nodes['alarm-enabled'].disabled, false);
 assert.equal(a.nodes['alarm-time'].disabled, false);
 a.nodes['alarm-time'].value = '06:45';
@@ -103,6 +105,7 @@ assert.equal(a.nodes['marquee-send'].disabled, true);
 assert.equal(a.nodes['clock-enabled'].disabled, true);
 assert.equal(a.nodes['snowflake-enabled'].disabled, true);
 assert.equal(a.nodes['christmas-poem-enabled'].disabled, true);
+assert.equal(a.nodes['christmas-poem-next'].disabled, true);
 assert.equal(a.nodes['alarm-enabled'].disabled, true);
 assert.equal(a.nodes['alarm-time'].disabled, true);
 assert.equal(a.nodes['worm-score'].textContent, '–');
@@ -185,4 +188,31 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
         assert.match(failed.nodes['wifi-reset-status'].textContent, /nicht bestätigt/);
     }
     console.log('PASS: Wi-Fi reset cancellation, POST, success, disconnect and failures');
+
+    const poemUrls = [];
+    const poem = client({
+        fetch: async url => {
+            poemUrls.push(url);
+            return {ok:true, json:async () => ({parse:{text:{'*':'poem'}}})};
+        },
+        DOMParser: class {
+            parseFromString() {
+                return {querySelectorAll:selector => selector === '.poem'
+                    ? [{textContent:'First line\nSecond line'}] : []};
+            }
+        }
+    });
+    poem.nodes['christmas-poem-enabled'].checked = true;
+    poem.nodes['christmas-poem-enabled'].listeners.change();
+    await new Promise(setImmediate);
+    assert.equal(poem.nodes['christmas-poem-next'].disabled, false);
+    assert.deepEqual(JSON.parse(JSON.stringify(poem.socket.sent.at(-1))),
+        {type:'marquee_text',text:'First line Second line'});
+    const firstPoemUrl = poemUrls.at(-1);
+    poem.nodes['christmas-poem-next'].listeners.click();
+    await new Promise(setImmediate);
+    assert.equal(poem.nodes['christmas-poem-next'].disabled, false);
+    assert.notEqual(poemUrls.at(-1), firstPoemUrl);
+    assert.match(poem.nodes['christmas-poem-status'].textContent, /Quelle/);
+    console.log('PASS: daily poem can be changed while it is running');
 })().catch(error => { console.error(error); process.exitCode = 1; });
