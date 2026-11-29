@@ -341,6 +341,25 @@
             return rgb;
         }
 
+        imageFile.addEventListener('change', async () => {
+            const file = imageFile.files && imageFile.files[0];
+            if (!file) return;
+            if (!matrixWidth || !matrixHeight) {
+                imageStatus.textContent = 'Matrixgröße wird noch ermittelt.';
+                return;
+            }
+            imageSend.disabled = true;
+            imageStatus.textContent = 'Vorschau wird erstellt …';
+            try {
+                await imageToRgb(file);
+                imageStatus.textContent = 'Vorschau bereit. Mit „Bild anzeigen“ an die Matrix senden.';
+            } catch {
+                imageStatus.textContent = 'Bildvorschau konnte nicht erstellt werden.';
+            } finally {
+                imageSend.disabled = !(ws && ws.readyState === WebSocket.OPEN);
+            }
+        });
+
         imageForm.onsubmit = async event => {
             event.preventDefault();
             const file = imageFile.files && imageFile.files[0];
@@ -355,7 +374,9 @@
                 imageStatus.textContent = 'Bild wird auf der Matrix angezeigt.';
             } catch {
                 imageStatus.textContent = 'Bild konnte nicht angezeigt werden.';
-            } finally { imageSend.disabled = false; }
+            } finally {
+                imageSend.disabled = !(ws && ws.readyState === WebSocket.OPEN);
+            }
         };
 
         imageClear.addEventListener('click', async () => {

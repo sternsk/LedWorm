@@ -260,6 +260,11 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
         }
     });
     image.nodes['image-file'].files = [{}];
+    await image.nodes['image-file'].listeners.change();
+    assert.deepEqual(drawCalls[0], ['fill', 0, 0, 3, 2]);
+    assert.deepEqual(drawCalls[1], ['draw', 0, 0, 2, 2]);
+    assert.match(image.nodes['image-status'].textContent, /Vorschau bereit/);
+    drawCalls.length = 0;
     await image.nodes['image-form'].onsubmit({preventDefault(){}});
     assert.equal(uploadedImage.length, 3 * 2 * 3);
     assert.deepEqual(drawCalls[0], ['fill', 0, 0, 3, 2]);
