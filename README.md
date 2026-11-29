@@ -97,7 +97,9 @@ höchste Render-Priorität. Die WebSocket-Nachricht
 
 Die Option **Deutsches Weihnachtsgedicht des Tages** lädt bei geöffnetem
 Controller täglich ein anderes gemeinfreies Gedicht über die MediaWiki-API
-von Wikisource. Umlaute werden für die 5×7-Anzeige transliteriert und das
+von Wikisource. Das Wikisource-Markup wird vorab von Seitenzahlen,
+Zeilenzählern, Fußnotenmarken und sonstigen reinen Metadaten bereinigt.
+Umlaute werden für die 5×7-Anzeige transliteriert und das
 vollständige Gedicht bis 4096 Zeichen als durchgehender Lauftext gepuffert.
 Ohne geöffneten Controller findet kein Abruf
 statt.
@@ -111,6 +113,11 @@ Text läuft mit der im Controller einstellbaren Geschwindigkeit von 2 bis 20
 Pixeln pro Sekunde von rechts nach links durch die mittleren
 sieben Matrixzeilen und wiederholt sich nach einer kurzen Pause. Er wird in
 dezentem Weiß über Würmern, Vitaminen und Flächen gezeichnet.
+
+Alternativ kann der Controller eine lokale TXT-Datei einlesen. Der Browser
+bereitet deren Inhalt wie ein Wikisource-Gedicht für die Matrix auf und sendet
+bis zu 4096 Zeichen als Lauftext; die Datei wird nicht auf einem externen Server
+gespeichert.
 
 Die Checkbox **Uhrzeit anzeigen** schaltet stattdessen eine analoge Uhr mit
 Stundenmarkierungen sowie Stunden-, Minuten- und Sekundenzeiger ein. Beim

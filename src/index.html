@@ -172,6 +172,13 @@
                        style="writing-mode:horizontal-tb; width:100%; height:auto; margin-top:8px;">
                 <p id="marquee-status" role="status" aria-live="polite"></p>
             </form>
+            <form id="marquee-file-form" style="margin-top:16px;">
+                <label for="marquee-file">Eigene Textdatei als Lauftext:</label>
+                <input type="file" id="marquee-file" accept=".txt,text/plain" style="margin:10px 0;">
+                <button type="submit" id="marquee-file-send" disabled>Textdatei anzeigen</button>
+                <small style="display:block; margin-top:8px;">TXT-Datei mit bis zu 4096 Zeichen nach der Aufbereitung.</small>
+                <p id="marquee-file-status" role="status" aria-live="polite"></p>
+            </form>
             <label style="display:flex; align-items:center; justify-content:center; gap:8px;">
                 <input type="checkbox" id="clock-enabled" disabled>
                 Uhrzeit anzeigen
@@ -300,6 +307,10 @@
         const marqueeStatus = document.getElementById('marquee-status');
         const marqueeSpeed = document.getElementById('marquee-speed');
         const marqueeSpeedValue = document.getElementById('marquee-speed-value');
+        const marqueeFileForm = document.getElementById('marquee-file-form');
+        const marqueeFile = document.getElementById('marquee-file');
+        const marqueeFileSend = document.getElementById('marquee-file-send');
+        const marqueeFileStatus = document.getElementById('marquee-file-status');
         const clockEnabled = document.getElementById('clock-enabled');
         const snowflakeEnabled = document.getElementById('snowflake-enabled');
         const christmasPoemEnabled = document.getElementById('christmas-poem-enabled');
@@ -462,6 +473,24 @@
                 .replace(/\s+/g, ' ').trim();
         }
 
+        function cleanPoemText(poem) {
+            const copy = poem.cloneNode(true);
+            copy.querySelectorAll([
+                '.ws-noexport', '.pr1pn', '.pr2pn', '.zeilennummer', '.linenum',
+                '.pagenum', '.prp-pagequality', 'sup.reference', '.reference',
+                '.mw-editsection'
+            ].join(',')).forEach(node => node.remove());
+            return copy.textContent
+                .replace(/\[\s*\d+\s*\]/g, '')
+                .split('\n')
+                .filter(line => !/^\s*\d+\s*$/.test(line))
+                .join('\n')
+                .replace(/[ \t]{2,}/g, ' ')
+                .replace(/[ \t]+\n/g, '\n')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
+        }
+
         async function loadDailyPoem(useDailySelection = false) {
             const now = new Date();
             poemDate = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
@@ -483,7 +512,7 @@
                 const document = new DOMParser().parseFromString(data.parse.text['*'], 'text/html');
                 const poems = [...document.querySelectorAll('.poem')];
                 if (!poems.length) throw new Error('poem missing');
-                const previewText = poems.map(node => node.textContent.trim()).join('\n\n');
+                const previewText = poems.map(cleanPoemText).filter(Boolean).join('\n\n');
                 const text = asciiPoem(previewText);
                 if (!text) throw new Error('poem empty');
                 if (text.length > 4096) throw new Error('poem too long');
@@ -556,6 +585,39 @@
             if (ws && ws.readyState === WebSocket.OPEN)
                 ws.send(JSON.stringify({type:'marquee_speed', speed}));
         });
+
+        marqueeFileForm.onsubmit = async event => {
+            event.preventDefault();
+            const file = marqueeFile.files && marqueeFile.files[0];
+            if (!file) {
+                marqueeFileStatus.textContent = 'Bitte zuerst eine Textdatei auswählen.';
+                return;
+            }
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                marqueeFileStatus.textContent = 'Keine Verbindung zu LedWorm.';
+                return;
+            }
+            marqueeFileSend.disabled = true;
+            marqueeFileStatus.textContent = 'Textdatei wird verarbeitet …';
+            try {
+                const text = asciiPoem(await file.text());
+                if (!text) throw new Error('empty');
+                if (text.length > 4096) throw new Error('too long');
+                stopDailyPoem(false);
+                clockEnabled.checked = false;
+                snowflakeEnabled.checked = false;
+                ws.send(JSON.stringify({type:'marquee_text', text}));
+                marqueeFileStatus.textContent = 'Textdatei wird als Lauftext angezeigt.';
+            } catch (error) {
+                marqueeFileStatus.textContent = error.message === 'empty'
+                    ? 'Die Textdatei enthält keinen darstellbaren Text.'
+                    : error.message === 'too long'
+                        ? 'Die aufbereitete Textdatei ist länger als 4096 Zeichen.'
+                        : 'Textdatei konnte nicht gelesen werden.';
+            } finally {
+                marqueeFileSend.disabled = !(ws && ws.readyState === WebSocket.OPEN);
+            }
+        };
         
         let stateTimer, poemDateTimer;
         let haveState = false;
@@ -569,6 +631,7 @@
                 connectionState.textContent = 'Verbunden';
                 marqueeSend.disabled = false;
                 marqueeSpeed.disabled = false;
+                marqueeFileSend.disabled = false;
                 clockEnabled.disabled = false;
                 snowflakeEnabled.disabled = false;
                 christmasPoemEnabled.disabled = false;
@@ -647,6 +710,7 @@
                 marqueeSend.disabled = true;
                 imageSend.disabled = true;
                 marqueeSpeed.disabled = true;
+                marqueeFileSend.disabled = true;
                 clockEnabled.disabled = true;
                 snowflakeEnabled.disabled = true;
                 christmasPoemEnabled.disabled = true;

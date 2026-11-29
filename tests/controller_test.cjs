@@ -44,6 +44,7 @@ assert.equal(a.nodes['worm-length'].textContent, 8);
 assert.equal(a.nodes['value-slider'].disabled, false);
 assert.equal(a.nodes['marquee-send'].disabled, false);
 assert.equal(a.nodes['marquee-speed'].disabled, false);
+assert.equal(a.nodes['marquee-file-send'].disabled, false);
 assert.equal(a.nodes['marquee-speed'].value, 8);
 assert.equal(a.nodes['marquee-speed-value'].textContent, '8 Pixel/s');
 assert.equal(a.nodes['image-send'].disabled, false);
@@ -118,6 +119,7 @@ assert.equal(a.intervals.size, 0);
 assert.equal(a.nodes['value-slider'].disabled, true);
 assert.equal(a.nodes['marquee-send'].disabled, true);
 assert.equal(a.nodes['marquee-speed'].disabled, true);
+assert.equal(a.nodes['marquee-file-send'].disabled, true);
 assert.equal(a.nodes['image-send'].disabled, true);
 assert.equal(a.nodes['clock-enabled'].disabled, true);
 assert.equal(a.nodes['snowflake-enabled'].disabled, true);
@@ -215,7 +217,22 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
         DOMParser: class {
             parseFromString() {
                 return {querySelectorAll:selector => selector === '.poem'
-                    ? [{textContent:'First line\nSecond line'}] : []};
+                    ? [{cloneNode() {
+                        let metadataRemoved = false;
+                        return {
+                            querySelectorAll(selector) {
+                                assert.match(selector, /ws-noexport/);
+                                assert.match(selector, /zeilennummer/);
+                                assert.match(selector, /sup\.reference/);
+                                return [{remove() { metadataRemoved = true; }}];
+                            },
+                            get textContent() {
+                                return metadataRemoved
+                                    ? 'First line\n7\nSecond [12] line'
+                                    : '[5]First line\n7\nSecond [12] line';
+                            }
+                        };
+                    }}] : []};
             }
         }
     });
@@ -270,4 +287,21 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
     assert.deepEqual(drawCalls[0], ['fill', 0, 0, 3, 2]);
     assert.deepEqual(drawCalls[1], ['draw', 0, 0, 2, 2]);
     console.log('PASS: image preview and RGB upload use the reported matrix dimensions');
+
+    const textFile = client();
+    textFile.nodes['marquee-file'].files = [{text:async () => 'Grüße\nfrom a file 42'}];
+    textFile.nodes['christmas-poem-enabled'].checked = true;
+    textFile.nodes['clock-enabled'].checked = true;
+    await textFile.nodes['marquee-file-form'].onsubmit({preventDefault(){}});
+    assert.deepEqual(JSON.parse(JSON.stringify(textFile.socket.sent.at(-1))),
+        {type:'marquee_text',text:'Gruesse from a file 42'});
+    assert.equal(textFile.nodes['christmas-poem-enabled'].checked, false);
+    assert.equal(textFile.nodes['clock-enabled'].checked, false);
+    assert.match(textFile.nodes['marquee-file-status'].textContent, /angezeigt/);
+    const messagesAfterValidFile = textFile.socket.sent.length;
+    textFile.nodes['marquee-file'].files = [{text:async () => 'X'.repeat(4097)}];
+    await textFile.nodes['marquee-file-form'].onsubmit({preventDefault(){}});
+    assert.equal(textFile.socket.sent.length, messagesAfterValidFile);
+    assert.match(textFile.nodes['marquee-file-status'].textContent, /4096/);
+    console.log('PASS: custom text files are sanitized and displayed as marquee text');
 })().catch(error => { console.error(error); process.exitCode = 1; });
