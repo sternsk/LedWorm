@@ -5,6 +5,7 @@
 #include "led_strip.h"
 #include "player_manager.h"
 #include "matrix_renderer.h"
+#include "chimes.h"
 #include "freertos/task.h"
 #include <algorithm>
 
@@ -88,6 +89,7 @@ void led_render_task(void *) {
         const size_t count = updatePlayerFrames(now, players, MAX_PLAYERS, &vitamin);
         updateMarqueeFrame(now, marquee);
         updateClockFrame(clock);
+        chimes_clock_tick(clock.active, clock.minute, clock.second);
         updateAlarmFrame(alarm);
         updateSnowflakeFrame(now, snowflake);
         renderer.render(players, count,

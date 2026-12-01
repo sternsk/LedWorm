@@ -212,6 +212,12 @@ den Anschlag an eine FreeRTOS-Warteschlange; jeder Ausgang wird einzeln für
 Build-Umgebungen werden die GPIOs nicht konfiguriert und die Schaltflächen
 bleiben ausgeblendet.
 
+Wenn die analoge Uhr aktiv ist und eine synchronisierte volle Stunde erreicht,
+spielt der Klangstab-Task einmal die Folge `1-2-3, 3-2-1-3`. Die Pausen nach
+den ersten drei Anschlägen betragen 400, 400 und 600 ms, danach jeweils 300 ms.
+Manuelle Anschläge werden in derselben Warteschlange serialisiert und können
+die Melodie daher nicht überlagern.
+
 Für acht Spieler sind `CONFIG_LWIP_MAX_SOCKETS=16` in `sdkconfig.LedWorm`
 und `sdkconfig.defaults` hinterlegt. Der HTTP-Server erlaubt zehn
 Client-Sockets einschließlich bis zu acht Spieler-WebSockets im Heimnetz.
