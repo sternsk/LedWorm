@@ -4,6 +4,7 @@
 #include "globals.h"
 #include "wifi_manager.h"
 #include "led_effects.h"
+#include "chimes.h"
 #include "esp_wifi.h"
 #include <stdio.h>
 #include <string.h>
@@ -98,7 +99,8 @@ static esp_err_t send_player_state(httpd_req_t *req) {
         "\"length\":%u,\"brightness\":%u,\"count\":%u,\"score\":%lu,"
         "\"can_reset_wifi\":%s,\"clock_enabled\":%s,\"snowflake_enabled\":%s,"
         "\"alarm_enabled\":%s,\"alarm_hour\":%u,\"alarm_minute\":%u,"
-        "\"marquee_speed\":%u,\"matrix_width\":%u,\"matrix_height\":%u}",
+        "\"marquee_speed\":%u,\"matrix_width\":%u,\"matrix_height\":%u,"
+        "\"chimes_available\":%s}",
         static_cast<unsigned long>(state.player_id), state.x, state.y,
         unsigned(state.length), unsigned(state.brightness), unsigned(state.active_players),
         static_cast<unsigned long>(state.score),
@@ -106,7 +108,8 @@ static esp_err_t send_player_state(httpd_req_t *req) {
         state.snowflake_enabled ? "true" : "false",
         state.alarm_enabled ? "true" : "false", unsigned(state.alarm_hour),
         unsigned(state.alarm_minute), unsigned(state.marquee_speed),
-        unsigned(MATRIX_WIDTH), unsigned(MATRIX_HEIGHT));
+        unsigned(MATRIX_WIDTH), unsigned(MATRIX_HEIGHT),
+        chimes_available() ? "true" : "false");
     if (length < 0 || size_t(length) >= sizeof(json)) return ESP_FAIL;
     httpd_ws_frame_t frame = {};
     frame.type = HTTPD_WS_TYPE_TEXT;
@@ -253,6 +256,13 @@ static esp_err_t ws_handler(httpd_req_t *req) {
                                         uint8_t(minute->valueint))) {
                     ESP_LOGW(TAG, "Ungueltige Weckzeit von fd=%d", client_fd);
                 }
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "chime") == 0) {
+                const cJSON *chime = cJSON_GetObjectItemCaseSensitive(root, "chime");
+                const bool valid = cJSON_IsNumber(chime) && chime->valuedouble >= 1 &&
+                    chime->valuedouble <= 3 &&
+                    std::floor(chime->valuedouble) == chime->valuedouble;
+                if (!valid || !chimes_play(uint8_t(chime->valueint)))
+                    ESP_LOGW(TAG, "Ungueltiger oder verworfener Klangstab von fd=%d", client_fd);
             }
             cJSON_Delete(root);
         }

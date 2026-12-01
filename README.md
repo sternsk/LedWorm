@@ -205,6 +205,13 @@ Firmware für die 21×16-Matrix bauen und hochladen:
 pio run -e LedWorm-21x16 -t upload
 ```
 
+Diese Hardwarevariante besitzt außerdem drei über MOSFETs angesteuerte
+Klangstäbe an GPIO 16, 17 und 18. Die drei Schaltflächen im Controller senden
+den Anschlag an eine FreeRTOS-Warteschlange; jeder Ausgang wird einzeln für
+30 ms eingeschaltet und danach wieder auf Low gesetzt. In den anderen
+Build-Umgebungen werden die GPIOs nicht konfiguriert und die Schaltflächen
+bleiben ausgeblendet.
+
 Für acht Spieler sind `CONFIG_LWIP_MAX_SOCKETS=16` in `sdkconfig.LedWorm`
 und `sdkconfig.defaults` hinterlegt. Der HTTP-Server erlaubt zehn
 Client-Sockets einschließlich bis zu acht Spieler-WebSockets im Heimnetz.

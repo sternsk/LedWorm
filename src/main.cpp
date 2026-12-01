@@ -2,6 +2,7 @@
 #include "webserver.h"
 #include "led_effects.h"
 #include "player_manager.h"
+#include "chimes.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -21,6 +22,7 @@ static void network_changed(bool connected) {
 
 extern "C" void app_main(void) {
     ESP_ERROR_CHECK(player_manager_init() ? ESP_OK : ESP_ERR_NO_MEM);
+    ESP_ERROR_CHECK(chimes_init());
     // MatrixRenderer keeps several full-frame work buffers on this task's stack.
     // Animated overlays add their own geometry scratch space while rendering.
     ESP_ERROR_CHECK(xTaskCreatePinnedToCore(led_render_task, "led_render_task",

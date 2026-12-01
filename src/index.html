@@ -206,6 +206,15 @@
             </div>
             <p id="alarm-status" role="status" aria-live="polite"></p>
         </div>
+        <div class="join-box" id="chime-section" hidden>
+            <p>Drei Klangstäbe:</p>
+            <div class="input-group">
+                <button type="button" id="chime-1" disabled>Klangstab 1</button>
+                <button type="button" id="chime-2" disabled>Klangstab 2</button>
+                <button type="button" id="chime-3" disabled>Klangstab 3</button>
+            </div>
+            <p id="chime-status" role="status" aria-live="polite"></p>
+        </div>
         <div class="join-box">
             <form id="image-form">
                 <label for="image-file">Bild auf der Matrix anzeigen:</label>
@@ -320,6 +329,9 @@
         const alarmTime = document.getElementById('alarm-time');
         const alarmEnabled = document.getElementById('alarm-enabled');
         const alarmStatus = document.getElementById('alarm-status');
+        const chimeSection = document.getElementById('chime-section');
+        const chimeButtons = [1, 2, 3].map(number => document.getElementById(`chime-${number}`));
+        const chimeStatus = document.getElementById('chime-status');
         const imageForm = document.getElementById('image-form');
         const imageFile = document.getElementById('image-file');
         const imagePreview = document.getElementById('image-preview');
@@ -422,6 +434,12 @@
         alarmTime.addEventListener('change', () => {
             if (alarmEnabled.checked) sendAlarm();
         });
+
+        chimeButtons.forEach((button, index) => button.addEventListener('click', () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN || button.disabled) return;
+            ws.send(JSON.stringify({type:'chime', chime:index + 1}));
+            chimeStatus.textContent = `Klangstab ${index + 1} angeschlagen.`;
+        }));
 
         clockEnabled.addEventListener('change', () => {
             if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -683,6 +701,9 @@
                     imageSizeHelp.textContent = `Das Bild wird proportional auf ${matrixWidth} × ${matrixHeight} Pixel verkleinert.`;
                     imageSend.disabled = false;
                 }
+                const chimesAvailable = data.chimes_available === true;
+                chimeSection.hidden = !chimesAvailable;
+                chimeButtons.forEach(button => { button.disabled = !chimesAvailable; });
                 if (Number.isInteger(data.alarm_hour) && Number.isInteger(data.alarm_minute)) {
                     alarmTime.value = `${String(data.alarm_hour).padStart(2,'0')}:${String(data.alarm_minute).padStart(2,'0')}`;
                 }
@@ -717,6 +738,7 @@
                 christmasPoemNext.disabled = true;
                 alarmTime.disabled = true;
                 alarmEnabled.disabled = true;
+                chimeButtons.forEach(button => { button.disabled = true; });
                 if (wifiResetComplete) {
                     connectionState.textContent = 'WLAN zurückgesetzt';
                 } else {
