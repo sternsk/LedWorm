@@ -1,7 +1,7 @@
 # LedWorm
 
-ESP32-S3-Firmware für eine physische 21×16-WS2812-Matrix mit effektiv 20×16
-sichtbaren Zellen und bis zu acht
+ESP32-S3-Firmware für eine 16×16- oder physische 21×16-WS2812-Matrix mit
+effektiv 20×16 sichtbaren Zellen und bis zu acht
 WebSocket-Spieler. Jeder verbundene Controller erhält einen eigenen Wurm,
 eine feste Farbe und einen verteilten Startpunkt. Der Joystick bewegt den
 Spieler auf beiden Achsen; beim Überschreiten eines Matrixrands erscheint
@@ -15,6 +15,9 @@ In `src/globals.h` sind Abmessungen, LED-Pin und Verdrahtung festgelegt:
 Die normale PlatformIO-Umgebung `LedWorm` baut die Anzeige mit 180 Grad
 Rotation. Fuer das anders montierte Geraet erzeugt `LedWorm-90ccw` eine um
 90 Grad gegen den Uhrzeigersinn gedrehte Firmware (`MATRIX_ROTATION=90`).
+`LedWorm-21x16` aktiviert mit `MATRIX_LAYOUT_21X16` die physische 21×16-Matrix
+mit 20 sichtbaren Spalten, einer dauerhaft dunklen Spalte und expliziter
+Null-Grad-Ausrichtung (`MATRIX_ROTATION=0`).
 
 - Die LEDs laufen spaltenweise; LED 0 liegt physisch oben links, LED 1 darunter.
 - `MATRIX_SERPENTINE = true`: jede zweite physische Spalte läuft rückwärts.
@@ -194,6 +197,12 @@ Core mindestens 6.1.19. Firmware bauen:
 
 ```sh
 pio run -e LedWorm -j 4
+```
+
+Firmware für die 21×16-Matrix bauen und hochladen:
+
+```sh
+pio run -e LedWorm-21x16 -t upload
 ```
 
 Für acht Spieler sind `CONFIG_LWIP_MAX_SOCKETS=16` in `sdkconfig.LedWorm`

@@ -4,14 +4,18 @@
 #include <atomic>
 
 #define LED_PIN     7
-constexpr uint8_t MATRIX_WIDTH = 16;
-constexpr uint8_t MATRIX_HEIGHT = 16;
-constexpr unsigned MATRIX_CELL_COUNT = MATRIX_WIDTH * MATRIX_HEIGHT;
+#ifdef MATRIX_LAYOUT_21X16
+constexpr uint8_t MATRIX_WIDTH = 20;
 constexpr uint8_t MATRIX_PHYSICAL_COLUMNS = 21;
-constexpr unsigned PIXEL_COUNT = MATRIX_PHYSICAL_COLUMNS * MATRIX_HEIGHT;
 // Nullbasierter Index der verdeckten physischen 16. Spalte.
 constexpr uint8_t MATRIX_SKIPPED_COLUMN = 15;
-// Die verdeckte Spalte bleibt elektrisch Teil der LED-Kette.
+#else
+constexpr uint8_t MATRIX_WIDTH = 16;
+constexpr uint8_t MATRIX_PHYSICAL_COLUMNS = MATRIX_WIDTH;
+#endif
+constexpr uint8_t MATRIX_HEIGHT = 16;
+constexpr unsigned MATRIX_CELL_COUNT = MATRIX_WIDTH * MATRIX_HEIGHT;
+constexpr unsigned PIXEL_COUNT = MATRIX_PHYSICAL_COLUMNS * MATRIX_HEIGHT;
 constexpr bool MATRIX_SERPENTINE = true;
 
 // Logical display rotation for the physical mounting orientation.
