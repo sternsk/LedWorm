@@ -100,7 +100,8 @@ static esp_err_t send_player_state(httpd_req_t *req) {
         "\"can_reset_wifi\":%s,\"clock_enabled\":%s,\"snowflake_enabled\":%s,"
         "\"alarm_enabled\":%s,\"alarm_hour\":%u,\"alarm_minute\":%u,"
         "\"marquee_speed\":%u,\"matrix_width\":%u,\"matrix_height\":%u,"
-        "\"chimes_available\":%s}",
+        "\"chimes_available\":%s,\"custom_melody_available\":%s,"
+        "\"custom_melody_hourly\":%s}",
         static_cast<unsigned long>(state.player_id), state.x, state.y,
         unsigned(state.length), unsigned(state.brightness), unsigned(state.active_players),
         static_cast<unsigned long>(state.score),
@@ -109,7 +110,9 @@ static esp_err_t send_player_state(httpd_req_t *req) {
         state.alarm_enabled ? "true" : "false", unsigned(state.alarm_hour),
         unsigned(state.alarm_minute), unsigned(state.marquee_speed),
         unsigned(MATRIX_WIDTH), unsigned(MATRIX_HEIGHT),
-        chimes_available() ? "true" : "false");
+        chimes_available() ? "true" : "false",
+        chimes_custom_melody_available() ? "true" : "false",
+        chimes_custom_hourly() ? "true" : "false");
     if (length < 0 || size_t(length) >= sizeof(json)) return ESP_FAIL;
     httpd_ws_frame_t frame = {};
     frame.type = HTTPD_WS_TYPE_TEXT;
@@ -263,6 +266,31 @@ static esp_err_t ws_handler(httpd_req_t *req) {
                     std::floor(chime->valuedouble) == chime->valuedouble;
                 if (!valid || !chimes_play(uint8_t(chime->valueint)))
                     ESP_LOGW(TAG, "Ungueltiger oder verworfener Klangstab von fd=%d", client_fd);
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "chime_melody") == 0) {
+                const cJSON *notes = cJSON_GetObjectItemCaseSensitive(root, "notes");
+                const int count = cJSON_IsArray(notes) ? cJSON_GetArraySize(notes) : 0;
+                chime_note_t melody[CHIME_MELODY_MAX_NOTES] = {};
+                bool valid = count > 0 && count <= CHIME_MELODY_MAX_NOTES;
+                for (int i = 0; valid && i < count; ++i) {
+                    const cJSON *note = cJSON_GetArrayItem(notes, i);
+                    const cJSON *chime = cJSON_GetObjectItemCaseSensitive(note, "chime");
+                    const cJSON *delay = cJSON_GetObjectItemCaseSensitive(note, "delay");
+                    valid = cJSON_IsNumber(chime) && cJSON_IsNumber(delay) &&
+                        chime->valuedouble >= 1 && chime->valuedouble <= 3 &&
+                        delay->valuedouble >= 0 && delay->valuedouble <= 5000 &&
+                        std::floor(chime->valuedouble) == chime->valuedouble &&
+                        std::floor(delay->valuedouble) == delay->valuedouble;
+                    if (valid) melody[i] = {uint8_t(chime->valueint), uint16_t(delay->valueint)};
+                }
+                if (!valid || !chimes_set_custom_melody(melody, uint8_t(count)))
+                    ESP_LOGW(TAG, "Ungueltige Klangstabmelodie von fd=%d", client_fd);
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "chime_melody_play") == 0) {
+                if (!chimes_play_custom_melody())
+                    ESP_LOGW(TAG, "Klangstabmelodie konnte nicht gestartet werden, fd=%d", client_fd);
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "chime_melody_hourly") == 0) {
+                const cJSON *enabled = cJSON_GetObjectItemCaseSensitive(root, "enabled");
+                if (!cJSON_IsBool(enabled) || !chimes_set_custom_hourly(cJSON_IsTrue(enabled)))
+                    ESP_LOGW(TAG, "Ungueltige Stundenmelodie von fd=%d", client_fd);
             }
             cJSON_Delete(root);
         }

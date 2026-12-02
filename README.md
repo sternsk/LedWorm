@@ -218,6 +218,13 @@ den ersten drei Anschlägen betragen 400, 400 und 600 ms, danach jeweils 300 ms.
 Manuelle Anschläge werden in derselben Warteschlange serialisiert und können
 die Melodie daher nicht überlagern.
 
+Im Controller kann außerdem eine eigene Melodie mit bis zu 16 Anschlägen
+aufgenommen werden. Während der Aufnahme dienen die drei Klangstab-Tasten als
+Instrument; die Abstände zwischen den Anschlägen werden bis maximal fünf
+Sekunden gespeichert. Die Aufnahme kann direkt abgespielt oder als stündliche
+Uhrmelodie ausgewählt werden. Ohne diese Auswahl bleibt die eingebaute Folge
+aktiv. Die Aufnahme liegt im RAM und wird bei einem Neustart verworfen.
+
 Für acht Spieler sind `CONFIG_LWIP_MAX_SOCKETS=16` in `sdkconfig.LedWorm`
 und `sdkconfig.defaults` hinterlegt. Der HTTP-Server erlaubt zehn
 Client-Sockets einschließlich bis zu acht Spieler-WebSockets im Heimnetz.

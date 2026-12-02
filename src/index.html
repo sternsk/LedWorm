@@ -213,6 +213,15 @@
                 <button type="button" id="chime-2" disabled>Klangstab 2</button>
                 <button type="button" id="chime-3" disabled>Klangstab 3</button>
             </div>
+            <div class="input-group" style="margin-top:12px;">
+                <button type="button" id="melody-record" disabled>Aufnahme starten</button>
+                <button type="button" id="melody-play" disabled>Aufnahme abspielen</button>
+            </div>
+            <label style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:12px;">
+                <input type="checkbox" id="melody-hourly" disabled>
+                Aufnahme als stündliche Uhrmelodie verwenden
+            </label>
+            <small>Bis zu 16 Anschläge; der Rhythmus wird beim Tippen aufgezeichnet.</small>
             <p id="chime-status" role="status" aria-live="polite"></p>
         </div>
         <div class="join-box">
@@ -332,6 +341,9 @@
         const chimeSection = document.getElementById('chime-section');
         const chimeButtons = [1, 2, 3].map(number => document.getElementById(`chime-${number}`));
         const chimeStatus = document.getElementById('chime-status');
+        const melodyRecord = document.getElementById('melody-record');
+        const melodyPlay = document.getElementById('melody-play');
+        const melodyHourly = document.getElementById('melody-hourly');
         const imageForm = document.getElementById('image-form');
         const imageFile = document.getElementById('image-file');
         const imagePreview = document.getElementById('image-preview');
@@ -435,11 +447,64 @@
             if (alarmEnabled.checked) sendAlarm();
         });
 
+        let melodyRecording = false;
+        let recordedMelody = [];
+        let previousStrikeAt = 0;
+
+        function finishMelodyRecording() {
+            melodyRecording = false;
+            melodyRecord.textContent = 'Aufnahme starten';
+            if (!recordedMelody.length) {
+                chimeStatus.textContent = 'Keine Anschläge aufgenommen.';
+                return;
+            }
+            ws.send(JSON.stringify({type:'chime_melody', notes:recordedMelody}));
+            melodyPlay.disabled = false;
+            melodyHourly.disabled = false;
+            chimeStatus.textContent = `Melodie mit ${recordedMelody.length} Anschlägen gespeichert.`;
+        }
+
         chimeButtons.forEach((button, index) => button.addEventListener('click', () => {
             if (!ws || ws.readyState !== WebSocket.OPEN || button.disabled) return;
+            if (melodyRecording) {
+                const now = Date.now();
+                if (recordedMelody.length) {
+                    recordedMelody[recordedMelody.length - 1].delay =
+                        Math.min(5000, Math.max(0, now - previousStrikeAt - 30));
+                }
+                recordedMelody.push({chime:index + 1, delay:0});
+                previousStrikeAt = now;
+            }
             ws.send(JSON.stringify({type:'chime', chime:index + 1}));
-            chimeStatus.textContent = `Klangstab ${index + 1} angeschlagen.`;
+            chimeStatus.textContent = melodyRecording
+                ? `${recordedMelody.length} von 16 Anschlägen aufgenommen.`
+                : `Klangstab ${index + 1} angeschlagen.`;
+            if (recordedMelody.length === 16) finishMelodyRecording();
         }));
+
+        melodyRecord.addEventListener('click', () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN || melodyRecord.disabled) return;
+            if (melodyRecording) { finishMelodyRecording(); return; }
+            recordedMelody = [];
+            previousStrikeAt = 0;
+            melodyRecording = true;
+            melodyRecord.textContent = 'Aufnahme beenden';
+            chimeStatus.textContent = 'Aufnahme läuft: Spiele den Rhythmus mit den drei Klangstäben.';
+        });
+
+        melodyPlay.addEventListener('click', () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN || melodyPlay.disabled) return;
+            ws.send(JSON.stringify({type:'chime_melody_play'}));
+            chimeStatus.textContent = 'Aufgenommene Melodie wird abgespielt.';
+        });
+
+        melodyHourly.addEventListener('change', () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN || melodyHourly.disabled) return;
+            ws.send(JSON.stringify({type:'chime_melody_hourly', enabled:melodyHourly.checked}));
+            chimeStatus.textContent = melodyHourly.checked
+                ? 'Die Aufnahme ersetzt die stündliche Standardmelodie.'
+                : 'Die stündliche Standardmelodie wird verwendet.';
+        });
 
         clockEnabled.addEventListener('change', () => {
             if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -704,6 +769,11 @@
                 const chimesAvailable = data.chimes_available === true;
                 chimeSection.hidden = !chimesAvailable;
                 chimeButtons.forEach(button => { button.disabled = !chimesAvailable; });
+                melodyRecord.disabled = !chimesAvailable;
+                const customMelodyAvailable = data.custom_melody_available === true;
+                melodyPlay.disabled = !chimesAvailable || !customMelodyAvailable;
+                melodyHourly.disabled = !chimesAvailable || !customMelodyAvailable;
+                melodyHourly.checked = customMelodyAvailable && data.custom_melody_hourly === true;
                 if (Number.isInteger(data.alarm_hour) && Number.isInteger(data.alarm_minute)) {
                     alarmTime.value = `${String(data.alarm_hour).padStart(2,'0')}:${String(data.alarm_minute).padStart(2,'0')}`;
                 }
@@ -739,6 +809,9 @@
                 alarmTime.disabled = true;
                 alarmEnabled.disabled = true;
                 chimeButtons.forEach(button => { button.disabled = true; });
+                melodyRecording = false;
+                melodyRecord.textContent = 'Aufnahme starten';
+                melodyRecord.disabled = melodyPlay.disabled = melodyHourly.disabled = true;
                 if (wifiResetComplete) {
                     connectionState.textContent = 'WLAN zurückgesetzt';
                 } else {

@@ -36,7 +36,8 @@ const a = client(), b = client();
 assert.equal(a.socket.url, 'ws://ledworm.test:8080/ws');
 assert.equal(a.socket.sent[0].type, 'state');
 a.receive({id:1,score:0,length:8,brightness:63,count:2,marquee_speed:8,
-    matrix_width:16,matrix_height:16,chimes_available:true});
+    matrix_width:16,matrix_height:16,chimes_available:true,
+    custom_melody_available:false,custom_melody_hourly:false});
 b.receive({id:2,score:7,length:8,brightness:200,count:2});
 assert.equal(a.nodes['worm-score'].textContent, 0);
 assert.equal(b.nodes['worm-score'].textContent, 7);
@@ -62,6 +63,23 @@ assert.equal(a.nodes['chime-section'].hidden, false);
 assert.equal(a.nodes['chime-1'].disabled, false);
 a.nodes['chime-2'].listeners.click();
 assert.deepEqual(JSON.parse(JSON.stringify(a.socket.sent.at(-1))), {type:'chime',chime:2});
+assert.equal(a.nodes['melody-record'].disabled, false);
+a.nodes['melody-record'].listeners.click();
+a.nodes['chime-1'].listeners.click();
+a.nodes['chime-3'].listeners.click();
+a.nodes['melody-record'].listeners.click();
+const recorded = JSON.parse(JSON.stringify(a.socket.sent.at(-1)));
+assert.equal(recorded.type, 'chime_melody');
+assert.deepEqual(recorded.notes.map(note => note.chime), [1, 3]);
+assert.ok(recorded.notes.every(note => Number.isInteger(note.delay) && note.delay >= 0 && note.delay <= 5000));
+a.receive({id:1,score:0,length:8,brightness:63,count:2,chimes_available:true,
+    custom_melody_available:true,custom_melody_hourly:false});
+a.nodes['melody-play'].listeners.click();
+assert.deepEqual(JSON.parse(JSON.stringify(a.socket.sent.at(-1))), {type:'chime_melody_play'});
+a.nodes['melody-hourly'].checked = true;
+a.nodes['melody-hourly'].listeners.change();
+assert.deepEqual(JSON.parse(JSON.stringify(a.socket.sent.at(-1))),
+    {type:'chime_melody_hourly',enabled:true});
 a.nodes['alarm-time'].value = '06:45';
 a.nodes['alarm-enabled'].checked = true;
 a.nodes['alarm-enabled'].listeners.change();
@@ -132,6 +150,8 @@ assert.equal(a.nodes['christmas-poem-next'].disabled, true);
 assert.equal(a.nodes['alarm-enabled'].disabled, true);
 assert.equal(a.nodes['alarm-time'].disabled, true);
 assert.equal(a.nodes['chime-1'].disabled, true);
+assert.equal(a.nodes['melody-record'].disabled, true);
+assert.equal(a.nodes['melody-play'].disabled, true);
 assert.equal(a.nodes['worm-score'].textContent, '–');
 assert.equal(a.nodes['worm-brightness'].textContent, '–');
 const sentBefore = a.socket.sent.length;
