@@ -3,6 +3,7 @@
 #include <cassert>
 
 int main() {
+    static_assert(LED_PIN == 47);
     static_assert(MATRIX_WIDTH == 20);
     static_assert(MATRIX_HEIGHT == 16);
     static_assert(MATRIX_PHYSICAL_COLUMNS == 21);

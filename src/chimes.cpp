@@ -11,7 +11,7 @@
 
 namespace {
 constexpr uint32_t IMPULS_DAUER_MS = 30;
-constexpr gpio_num_t CHIME_GPIOS[] = {GPIO_NUM_16, GPIO_NUM_17, GPIO_NUM_18};
+constexpr gpio_num_t CHIME_GPIOS[] = {GPIO_NUM_40, GPIO_NUM_41, GPIO_NUM_42};
 constexpr uint8_t PLAY_DEFAULT_MELODY = 4;
 constexpr uint8_t PLAY_CUSTOM_MELODY = 5;
 constexpr chime_note_t DEFAULT_MELODY[] = {
@@ -64,8 +64,8 @@ void chime_task(void *) {
 }
 
 esp_err_t chimes_init() {
-    const uint64_t pin_mask = (1ULL << GPIO_NUM_16) | (1ULL << GPIO_NUM_17) |
-                              (1ULL << GPIO_NUM_18);
+    const uint64_t pin_mask = (1ULL << GPIO_NUM_40) | (1ULL << GPIO_NUM_41) |
+                              (1ULL << GPIO_NUM_42);
     gpio_config_t io_conf = {
         .pin_bit_mask = pin_mask,
         .mode = GPIO_MODE_OUTPUT,

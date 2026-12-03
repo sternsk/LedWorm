@@ -205,8 +205,8 @@ Firmware für die 21×16-Matrix bauen und hochladen:
 pio run -e LedWorm-21x16 -t upload
 ```
 
-Diese Hardwarevariante besitzt außerdem drei über MOSFETs angesteuerte
-Klangstäbe an GPIO 16, 17 und 18. Die drei Schaltflächen im Controller senden
+Diese Hardwarevariante verwendet GPIO 47 für die LED-Daten und besitzt drei
+über MOSFETs angesteuerte Klangstäbe an GPIO 40, 41 und 42. Die drei Schaltflächen im Controller senden
 den Anschlag an eine FreeRTOS-Warteschlange; jeder Ausgang wird einzeln für
 30 ms eingeschaltet und danach wieder auf Low gesetzt. In den anderen
 Build-Umgebungen werden die GPIOs nicht konfiguriert und die Schaltflächen

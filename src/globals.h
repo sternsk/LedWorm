@@ -3,13 +3,14 @@
 #include <stdint.h>
 #include <atomic>
 
-#define LED_PIN     7
 #ifdef MATRIX_LAYOUT_21X16
+#define LED_PIN 47
 constexpr uint8_t MATRIX_WIDTH = 20;
 constexpr uint8_t MATRIX_PHYSICAL_COLUMNS = 21;
 // Nullbasierter Index der verdeckten physischen 16. Spalte.
 constexpr uint8_t MATRIX_SKIPPED_COLUMN = 15;
 #else
+#define LED_PIN 7
 constexpr uint8_t MATRIX_WIDTH = 16;
 constexpr uint8_t MATRIX_PHYSICAL_COLUMNS = MATRIX_WIDTH;
 #endif
