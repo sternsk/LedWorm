@@ -265,16 +265,20 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
     poem.nodes['christmas-poem-enabled'].listeners.change();
     await new Promise(setImmediate);
     assert.equal(poem.nodes['christmas-poem-next'].disabled, false);
-    assert.deepEqual(JSON.parse(JSON.stringify(poem.socket.sent.at(-1))),
-        {type:'marquee_text',text:'First line Second line'});
+    assert.equal(poem.socket.sent.at(-1).type, 'state');
     assert.equal(poem.nodes['christmas-poem-preview'].hidden, false);
     assert.equal(poem.nodes['christmas-poem-preview'].textContent, 'First line\nSecond line');
     const firstPoemUrl = poemUrls.at(-1);
+    poem.nodes['christmas-poem-select-button'].listeners.click();
+    assert.deepEqual(JSON.parse(JSON.stringify(poem.socket.sent.at(-1))),
+        {type:'marquee_text',text:'First line Second line'});
     poem.nodes['christmas-poem-next'].listeners.click();
     await new Promise(setImmediate);
     assert.equal(poem.nodes['christmas-poem-next'].disabled, false);
     assert.notEqual(poemUrls.at(-1), firstPoemUrl);
     assert.match(poem.nodes['christmas-poem-status'].textContent, /Quelle/);
+    assert.deepEqual(JSON.parse(JSON.stringify(poem.socket.sent.at(-1))),
+        {type:'marquee_text',text:'First line Second line'});
     poem.nodes['christmas-poem-enabled'].checked = false;
     poem.nodes['christmas-poem-enabled'].listeners.change();
     assert.equal(poem.nodes['christmas-poem-preview'].hidden, true);

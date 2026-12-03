@@ -189,11 +189,29 @@
             </label>
             <label style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:12px;">
                 <input type="checkbox" id="christmas-poem-enabled" disabled>
-                Deutsches Weihnachtsgedicht des Tages
+                Weihnachtsgedichtauswahl
             </label>
-            <button type="button" id="christmas-poem-next" disabled style="margin-top:12px;">
-                Gedicht wechseln
-            </button>
+            <label for="christmas-poem-select" style="display:block; margin-top:12px;">Gedicht:</label>
+            <select id="christmas-poem-select" disabled style="width:100%; margin-top:6px;">
+                <option value="0">Advent (Rilke)</option>
+                <option value="1">Knecht Ruprecht</option>
+                <option value="2">Weihnachten (Eichendorff)</option>
+                <option value="3">Das Weihnachtsbäumlein</option>
+                <option value="4">Weihnachtslied (Storm)</option>
+                <option value="5">Der Weihnachtsbaum (Reinick)</option>
+                <option value="6">Weihnacht (Klabund)</option>
+                <option value="7">Weihnachtslied (Liliencron)</option>
+                <option value="8">Christnacht (Karl Henckell)</option>
+                <option value="9">Weihnachtslied (Karl Schwarz)</option>
+                <option value="10">Einladung auf Weihnachten</option>
+                <option value="11">Zur Weihnachtszeit</option>
+                <option value="12">Erleben eigentlich Stadtkinder Weihnachtsfreuden?</option>
+            </select>
+            <div class="input-group" style="margin-top:12px;">
+                <button type="button" id="christmas-poem-preview-button" disabled>Vorschau laden</button>
+                <button type="button" id="christmas-poem-select-button" disabled>Auswählen und abspielen</button>
+            </div>
+            <button type="button" id="christmas-poem-next" disabled style="margin-top:12px;">Nächstes Gedicht</button>
             <p id="christmas-poem-status" role="status" aria-live="polite"></p>
             <div id="christmas-poem-preview" hidden tabindex="0" aria-label="Vorschau des ausgewählten Gedichts"></div>
             <div style="display:flex; align-items:center; justify-content:center; gap:12px; margin-top:16px;">
@@ -333,6 +351,9 @@
         const snowflakeEnabled = document.getElementById('snowflake-enabled');
         const christmasPoemEnabled = document.getElementById('christmas-poem-enabled');
         const christmasPoemNext = document.getElementById('christmas-poem-next');
+        const christmasPoemSelect = document.getElementById('christmas-poem-select');
+        const christmasPoemPreviewButton = document.getElementById('christmas-poem-preview-button');
+        const christmasPoemSelectButton = document.getElementById('christmas-poem-select-button');
         const christmasPoemStatus = document.getElementById('christmas-poem-status');
         const christmasPoemPreview = document.getElementById('christmas-poem-preview');
         const alarmTime = document.getElementById('alarm-time');
@@ -538,6 +559,7 @@
         ];
         let poemDate = '';
         let poemIndex = -1;
+        let loadedPoem = null;
 
         function stopDailyPoem(clearDisplay) {
             christmasPoemEnabled.checked = false;
@@ -574,16 +596,20 @@
                 .trim();
         }
 
-        async function loadDailyPoem(useDailySelection = false) {
+        async function loadDailyPoem(useDailySelection = false, playOnLoad = false) {
             const now = new Date();
             poemDate = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
             const start = new Date(now.getFullYear(), 0, 0);
             const day = Math.floor((now - start) / 86400000);
             if (useDailySelection || poemIndex < 0) poemIndex = day % christmasPoems.length;
+            christmasPoemSelect.value = String(poemIndex);
             const title = christmasPoems[poemIndex];
             christmasPoemNext.disabled = true;
+            christmasPoemPreviewButton.disabled = true;
+            christmasPoemSelectButton.disabled = true;
             christmasPoemPreview.hidden = true;
             christmasPoemPreview.textContent = '';
+            loadedPoem = null;
             christmasPoemStatus.textContent = `Lade "${title}" von Wikisource ...`;
             try {
                 const url = 'https://de.wikisource.org/w/api.php?action=parse&prop=text&format=json&origin=*&page=' +
@@ -604,8 +630,14 @@
                 christmasPoemStatus.textContent = `${title} - Quelle: de.wikisource.org`;
                 christmasPoemPreview.textContent = previewText;
                 christmasPoemPreview.hidden = false;
-                ws.send(JSON.stringify({type:'marquee_text', text}));
+                loadedPoem = {title, text, previewText};
+                if (playOnLoad && ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({type:'marquee_text', text}));
+                    christmasPoemStatus.textContent = `${title} - wird auf der Matrix angezeigt.`;
+                }
                 christmasPoemNext.disabled = false;
+                christmasPoemPreviewButton.disabled = false;
+                christmasPoemSelectButton.disabled = false;
             } catch (error) {
                 christmasPoemEnabled.checked = false;
                 christmasPoemNext.disabled = true;
@@ -622,7 +654,7 @@
         }
 
         christmasPoemEnabled.addEventListener('change', () => {
-            if (christmasPoemEnabled.checked) loadDailyPoem(true);
+            if (christmasPoemEnabled.checked) loadDailyPoem(true, false);
             else {
                 stopDailyPoem(true);
                 christmasPoemStatus.textContent = 'Weihnachtsgedicht beendet.';
@@ -632,7 +664,31 @@
         christmasPoemNext.addEventListener('click', () => {
             if (!christmasPoemEnabled.checked || christmasPoemNext.disabled) return;
             poemIndex = (poemIndex + 1) % christmasPoems.length;
-            loadDailyPoem();
+            christmasPoemSelect.value = String(poemIndex);
+            loadDailyPoem(false, false);
+        });
+
+        christmasPoemSelect.addEventListener('change', () => {
+            poemIndex = Number(christmasPoemSelect.value);
+            loadedPoem = null;
+            christmasPoemPreview.hidden = true;
+            christmasPoemPreview.textContent = '';
+            christmasPoemPreviewButton.disabled = !(ws && ws.readyState === WebSocket.OPEN);
+            christmasPoemSelectButton.disabled = true;
+            christmasPoemStatus.textContent = 'Gedicht ausgewählt. Vorschau laden.';
+        });
+
+        christmasPoemPreviewButton.addEventListener('click', () => {
+            if (christmasPoemEnabled.checked) loadDailyPoem(false, false);
+        });
+
+        christmasPoemSelectButton.addEventListener('click', () => {
+            if (!loadedPoem || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({type:'marquee_text', text:loadedPoem.text}));
+            clockEnabled.checked = false;
+            snowflakeEnabled.checked = false;
+            christmasPoemEnabled.checked = true;
+            christmasPoemStatus.textContent = `${loadedPoem.title} - wird auf der Matrix angezeigt.`;
         });
 
         marqueeText.addEventListener('input', () => {
@@ -718,6 +774,8 @@
                 clockEnabled.disabled = false;
                 snowflakeEnabled.disabled = false;
                 christmasPoemEnabled.disabled = false;
+                christmasPoemSelect.disabled = false;
+                christmasPoemPreviewButton.disabled = false;
                 alarmTime.disabled = false;
                 alarmEnabled.disabled = false;
                 const requestState = () => {
@@ -728,7 +786,7 @@
                 poemDateTimer = setInterval(() => {
                     const now = new Date();
                     const today = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-                    if (christmasPoemEnabled.checked && today !== poemDate) loadDailyPoem(true);
+                    if (christmasPoemEnabled.checked && today !== poemDate) loadDailyPoem(true, false);
                 }, 60000);
             };
             ws.onmessage = (event) => {
@@ -805,6 +863,9 @@
                 clockEnabled.disabled = true;
                 snowflakeEnabled.disabled = true;
                 christmasPoemEnabled.disabled = true;
+                christmasPoemSelect.disabled = true;
+                christmasPoemPreviewButton.disabled = true;
+                christmasPoemSelectButton.disabled = true;
                 christmasPoemNext.disabled = true;
                 alarmTime.disabled = true;
                 alarmEnabled.disabled = true;
