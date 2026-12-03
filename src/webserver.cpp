@@ -5,6 +5,7 @@
 #include "wifi_manager.h"
 #include "led_effects.h"
 #include "chimes.h"
+#include "poem_store.h"
 #include "esp_wifi.h"
 #include <stdio.h>
 #include <string.h>
@@ -14,10 +15,11 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "cJSON.h" // JSON Parsing
+#include "nvs.h"
 
 static const char *TAG = "WEB_SERVER";
 // Quotes and backslashes can each need one additional byte in JSON.
-constexpr size_t MAX_WS_FRAME_SIZE = MARQUEE_TEXT_MAX * 2 + 128;
+constexpr size_t MAX_WS_FRAME_SIZE = 768;
 
 extern const uint8_t index_html_start[] asm("_binary_index_html_start");
 extern const uint8_t index_html_end[]   asm("_binary_index_html_end");
@@ -119,6 +121,36 @@ static esp_err_t send_player_state(httpd_req_t *req) {
     frame.payload = reinterpret_cast<uint8_t *>(json);
     frame.len = length;
     return httpd_ws_send_frame(req, &frame);
+}
+
+static esp_err_t send_ws_json(httpd_req_t *req, const char *json) {
+    httpd_ws_frame_t frame = {};
+    frame.type = HTTPD_WS_TYPE_TEXT;
+    frame.payload = reinterpret_cast<uint8_t *>(const_cast<char *>(json));
+    frame.len = strlen(json);
+    return httpd_ws_send_frame(req, &frame);
+}
+
+static esp_err_t send_poem_titles(httpd_req_t *req) {
+    char titles[POEM_TITLE_MAX_COUNT][POEM_TITLE_MAX_LENGTH + 1] = {};
+    size_t count = 0;
+    if (poem_store_load(titles, count) != ESP_OK) return ESP_FAIL;
+    cJSON *root = cJSON_CreateObject();
+    cJSON *array = cJSON_CreateArray();
+    if (!root || !array) {
+        cJSON_Delete(root);
+        cJSON_Delete(array);
+        return ESP_ERR_NO_MEM;
+    }
+    cJSON_AddStringToObject(root, "type", "poem_titles");
+    cJSON_AddItemToObject(root, "titles", array);
+    for (size_t i = 0; i < count; ++i) cJSON_AddItemToArray(array, cJSON_CreateString(titles[i]));
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!json) return ESP_ERR_NO_MEM;
+    const esp_err_t result = send_ws_json(req, json);
+    cJSON_free(json);
+    return result;
 }
 
 // URI Handler für die Website (GET /)
@@ -291,6 +323,42 @@ static esp_err_t ws_handler(httpd_req_t *req) {
                 const cJSON *enabled = cJSON_GetObjectItemCaseSensitive(root, "enabled");
                 if (!cJSON_IsBool(enabled) || !chimes_set_custom_hourly(cJSON_IsTrue(enabled)))
                     ESP_LOGW(TAG, "Ungueltige Stundenmelodie von fd=%d", client_fd);
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "poem_titles") == 0) {
+                ret = send_poem_titles(req);
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "poem_title_add") == 0) {
+                const cJSON *title = cJSON_GetObjectItemCaseSensitive(root, "title");
+                esp_err_t result = cJSON_IsString(title)
+                    ? poem_store_add(title->valuestring) : ESP_ERR_INVALID_ARG;
+                if (result == ESP_OK) {
+                    cJSON *saved = cJSON_CreateObject();
+                    if (!saved) ret = ESP_ERR_NO_MEM;
+                    else {
+                        cJSON_AddStringToObject(saved, "type", "poem_title_saved");
+                        cJSON_AddStringToObject(saved, "title", title->valuestring);
+                        char *json = cJSON_PrintUnformatted(saved);
+                        cJSON_Delete(saved);
+                        if (!json) ret = ESP_ERR_NO_MEM;
+                        else {
+                            ret = send_ws_json(req, json);
+                            cJSON_free(json);
+                        }
+                    }
+                } else {
+                    cJSON *failure = cJSON_CreateObject();
+                    if (!failure) ret = ESP_ERR_NO_MEM;
+                    else {
+                        cJSON_AddStringToObject(failure, "type", "poem_title_error");
+                        cJSON_AddStringToObject(failure, "reason",
+                            result == ESP_ERR_INVALID_STATE ? "duplicate" : "storage");
+                        char *json = cJSON_PrintUnformatted(failure);
+                        cJSON_Delete(failure);
+                        if (!json) ret = ESP_ERR_NO_MEM;
+                        else {
+                            ret = send_ws_json(req, json);
+                            cJSON_free(json);
+                        }
+                    }
+                }
             }
             cJSON_Delete(root);
         }

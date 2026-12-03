@@ -565,7 +565,24 @@
             'Weihnachtslied (Karl Schwarz)', 'Einladung auf Weihnachten',
             'Zur Weihnachtszeit', `Erleben_eigentlich_Stadtkinder_Weihnachtsfreuden%3F`
         ];
-        const builtInPoemCount = christmasPoems.length;
+        const customPoems = [];
+        let pendingPoemTitle = '';
+        function appendPoemOption(title, index) {
+            const option = document.createElement('option');
+            option.value = String(index);
+            option.textContent = title.replace(/_/g, ' ');
+            christmasPoemSelect.appendChild(option);
+        }
+        function addStoredPoemTitles(titles) {
+            if (!Array.isArray(titles)) return;
+            titles.forEach(title => {
+                if (typeof title !== 'string' || !title.trim() || title.length > 160 ||
+                    christmasPoems.some(existing => existing.toLocaleLowerCase() === title.toLocaleLowerCase())) return;
+                customPoems.push(title);
+                christmasPoems.push(title);
+                appendPoemOption(title, christmasPoems.length - 1);
+            });
+        }
         let poemDate = '';
         let poemIndex = -1;
         let loadedPoem = null;
@@ -713,16 +730,9 @@
             christmasPoemStatus.textContent = `Prüfe "${title}" auf Wikisource ...`;
             try {
                 await validatePoemTitle(title);
-                christmasPoems.push(title);
-                const option = document.createElement('option');
-                option.value = String(christmasPoems.length - 1);
-                option.textContent = title.replace(/_/g, ' ');
-                christmasPoemSelect.appendChild(option);
-                poemIndex = christmasPoems.length - 1;
-                christmasPoemSelect.value = String(poemIndex);
-                christmasPoemTitleInput.value = '';
+                pendingPoemTitle = title;
+                ws.send(JSON.stringify({type:'poem_title_add', title}));
                 christmasPoemStatus.textContent = `"${title}" wurde geprüft und zur Auswahlliste hinzugefügt.`;
-                christmasPoemPreviewButton.disabled = false;
             } catch (error) {
                 christmasPoemStatus.textContent = error.message === 'page missing'
                     ? `Wikisource-Seite "${title}" wurde nicht gefunden.`
@@ -842,6 +852,7 @@
                     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:'state'}));
                 };
                 requestState();
+                ws.send(JSON.stringify({type:'poem_titles'}));
                 stateTimer = setInterval(requestState, 200);
                 poemDateTimer = setInterval(() => {
                     const now = new Date();
@@ -852,6 +863,35 @@
             ws.onmessage = (event) => {
                 let data;
                 try { data = JSON.parse(event.data); } catch { return; }
+                if (data.type === 'poem_titles') {
+                    addStoredPoemTitles(data.titles);
+                    return;
+                }
+                if (data.type === 'poem_title_saved') {
+                    if (typeof data.title === 'string') {
+                        addStoredPoemTitles([data.title]);
+                        pendingPoemTitle = '';
+                        const savedIndex = christmasPoems.findIndex(title =>
+                            title.toLocaleLowerCase() === data.title.toLocaleLowerCase());
+                        if (savedIndex >= 0) {
+                            poemIndex = savedIndex;
+                            christmasPoemSelect.value = String(savedIndex);
+                        }
+                        christmasPoemTitleInput.value = '';
+                        christmasPoemPreviewButton.disabled = false;
+                    }
+                    christmasPoemStatus.textContent = typeof data.title === 'string'
+                        ? `"${data.title}" wurde dauerhaft auf LedWorm gespeichert.`
+                        : 'Der Titel wurde dauerhaft auf LedWorm gespeichert.';
+                    return;
+                }
+                if (data.type === 'poem_title_error') {
+                    pendingPoemTitle = '';
+                    christmasPoemStatus.textContent = data.reason === 'duplicate'
+                        ? 'Dieser Titel ist bereits auf LedWorm gespeichert.'
+                        : 'Der Titel konnte nicht auf LedWorm gespeichert werden.';
+                    return;
+                }
                 if (data.type !== 'player_state') return;
                 offlineGame = data.can_reset_wifi === false;
                 wifiResetSection.hidden = typeof data.can_reset_wifi !== 'boolean';

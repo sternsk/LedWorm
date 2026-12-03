@@ -224,6 +224,8 @@ Instrument; die Abstände zwischen den Anschlägen werden bis maximal fünf
 Sekunden gespeichert. Die Aufnahme kann direkt abgespielt oder als stündliche
 Uhrmelodie ausgewählt werden. Ohne diese Auswahl bleibt die eingebaute Folge
 aktiv. Die Aufnahme liegt im RAM und wird bei einem Neustart verworfen.
+Zusätzlich hinzugefügte Wikisource-Titel werden im NVS des ESP32 im eigenen
+Namespace `ledworm_poems` gespeichert und stehen nach einem Neustart wieder imNamespace `ledworm_poems` gespeichert und stehen nach einem Neustart wieder im Dropdown.
 
 Für acht Spieler sind `CONFIG_LWIP_MAX_SOCKETS=16` in `sdkconfig.LedWorm`
 und `sdkconfig.defaults` hinterlegt. Der HTTP-Server erlaubt zehn
