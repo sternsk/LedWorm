@@ -16,8 +16,9 @@ function client(options = {}) {
     }
     vm.runInNewContext(script, {
         window, WebSocket, fetch: options.fetch,
-        document:{getElementById(id) {
+        document:{createElement(tag) { return {tagName:tag}; }, getElementById(id) {
             return nodes[id] ??= {style:{},disabled:true,textContent:'',value:'63',listeners:{},
+                options:[],appendChild(option){this.options.push(option);},
                 addEventListener(type, callback){this.listeners[type] = callback;}};
         }},
         DOMParser: options.DOMParser,
@@ -268,6 +269,16 @@ console.log('PASS: Wi-Fi button selects setup offline, resets in station mode, h
     assert.equal(poem.socket.sent.at(-1).type, 'state');
     assert.equal(poem.nodes['christmas-poem-preview'].hidden, false);
     assert.equal(poem.nodes['christmas-poem-preview'].textContent, 'First line\nSecond line');
+    poem.nodes['christmas-poem-title'].value = 'New validated poem';
+    await poem.nodes['christmas-poem-add'].listeners.click();
+    assert.match(poem.nodes['christmas-poem-status'].textContent, /hinzugefügt/);
+    assert.equal(poem.nodes['christmas-poem-select'].value, '13');
+    const newPoemUrl = poemUrls.at(-1);
+    assert.match(newPoemUrl, /New%20validated%20poem/);
+    poem.nodes['christmas-poem-title'].value = 'New validated poem';
+    await poem.nodes['christmas-poem-add'].listeners.click();
+    assert.match(poem.nodes['christmas-poem-status'].textContent, /bereits in der Liste/);
+    assert.equal(poemUrls.at(-1), newPoemUrl);
     const firstPoemUrl = poemUrls.at(-1);
     poem.nodes['christmas-poem-select-button'].listeners.click();
     assert.deepEqual(JSON.parse(JSON.stringify(poem.socket.sent.at(-1))),

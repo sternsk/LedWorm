@@ -207,6 +207,12 @@
                 <option value="11">Zur Weihnachtszeit</option>
                 <option value="12">Erleben eigentlich Stadtkinder Weihnachtsfreuden?</option>
             </select>
+            <label for="christmas-poem-title" style="display:block; margin-top:12px;">Weiteren Wikisource-Titel hinzufügen:</label>
+            <div class="input-group" style="margin-top:6px;">
+                <input type="text" id="christmas-poem-title" disabled maxlength="160"
+                       placeholder="Seitentitel auf de.wikisource.org">
+                <button type="button" id="christmas-poem-add" disabled>Titel prüfen und hinzufügen</button>
+            </div>
             <div class="input-group" style="margin-top:12px;">
                 <button type="button" id="christmas-poem-preview-button" disabled>Vorschau laden</button>
                 <button type="button" id="christmas-poem-select-button" disabled>Auswählen und abspielen</button>
@@ -354,6 +360,8 @@
         const christmasPoemSelect = document.getElementById('christmas-poem-select');
         const christmasPoemPreviewButton = document.getElementById('christmas-poem-preview-button');
         const christmasPoemSelectButton = document.getElementById('christmas-poem-select-button');
+        const christmasPoemTitleInput = document.getElementById('christmas-poem-title');
+        const christmasPoemAdd = document.getElementById('christmas-poem-add');
         const christmasPoemStatus = document.getElementById('christmas-poem-status');
         const christmasPoemPreview = document.getElementById('christmas-poem-preview');
         const alarmTime = document.getElementById('alarm-time');
@@ -557,6 +565,7 @@
             'Weihnachtslied (Karl Schwarz)', 'Einladung auf Weihnachten',
             'Zur Weihnachtszeit', `Erleben_eigentlich_Stadtkinder_Weihnachtsfreuden%3F`
         ];
+        const builtInPoemCount = christmasPoems.length;
         let poemDate = '';
         let poemIndex = -1;
         let loadedPoem = null;
@@ -596,6 +605,26 @@
                 .trim();
         }
 
+        function poemApiUrl(title) {
+            return 'https://de.wikisource.org/w/api.php?action=parse&prop=text&format=json&origin=*&page=' +
+                encodeURIComponent(title);
+        }
+
+        async function validatePoemTitle(title) {
+            const response = await fetch(poemApiUrl(title));
+            if (!response.ok) throw new Error('fetch failed');
+            const data = await response.json();
+            if (!data.parse || !data.parse.text) throw new Error('page missing');
+            const document = new DOMParser().parseFromString(data.parse.text['*'], 'text/html');
+            const poems = [...document.querySelectorAll('.poem')];
+            if (!poems.length) throw new Error('poem missing');
+            const previewText = poems.map(cleanPoemText).filter(Boolean).join('\n\n');
+            const text = asciiPoem(previewText);
+            if (!text) throw new Error('poem empty');
+            if (text.length > 4096) throw new Error('poem too long');
+            return {previewText, text};
+        }
+
         async function loadDailyPoem(useDailySelection = false, playOnLoad = false) {
             const now = new Date();
             poemDate = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
@@ -612,19 +641,7 @@
             loadedPoem = null;
             christmasPoemStatus.textContent = `Lade "${title}" von Wikisource ...`;
             try {
-                const url = 'https://de.wikisource.org/w/api.php?action=parse&prop=text&format=json&origin=*&page=' +
-                    encodeURIComponent(title);
-                const response = await fetch(url);
-                if (!response.ok) throw new Error('fetch failed');
-                const data = await response.json();
-                if (!data.parse || !data.parse.text) throw new Error('page missing');
-                const document = new DOMParser().parseFromString(data.parse.text['*'], 'text/html');
-                const poems = [...document.querySelectorAll('.poem')];
-                if (!poems.length) throw new Error('poem missing');
-                const previewText = poems.map(cleanPoemText).filter(Boolean).join('\n\n');
-                const text = asciiPoem(previewText);
-                if (!text) throw new Error('poem empty');
-                if (text.length > 4096) throw new Error('poem too long');
+                const {previewText, text} = await validatePoemTitle(title);
                 clockEnabled.checked = false;
                 snowflakeEnabled.checked = false;
                 christmasPoemStatus.textContent = `${title} - Quelle: de.wikisource.org`;
@@ -676,6 +693,47 @@
             christmasPoemPreviewButton.disabled = !(ws && ws.readyState === WebSocket.OPEN);
             christmasPoemSelectButton.disabled = true;
             christmasPoemStatus.textContent = 'Gedicht ausgewählt. Vorschau laden.';
+        });
+
+        christmasPoemAdd.addEventListener('click', async () => {
+            const title = christmasPoemTitleInput.value.trim();
+            if (!title) {
+                christmasPoemStatus.textContent = 'Bitte einen Wikisource-Seitentitel eingeben.';
+                return;
+            }
+            const duplicate = christmasPoems.findIndex(existing =>
+                existing.toLocaleLowerCase() === title.toLocaleLowerCase());
+            if (duplicate >= 0) {
+                christmasPoemSelect.value = String(duplicate);
+                poemIndex = duplicate;
+                christmasPoemStatus.textContent = 'Dieser Titel ist bereits in der Liste.';
+                return;
+            }
+            christmasPoemAdd.disabled = true;
+            christmasPoemStatus.textContent = `Prüfe "${title}" auf Wikisource ...`;
+            try {
+                await validatePoemTitle(title);
+                christmasPoems.push(title);
+                const option = document.createElement('option');
+                option.value = String(christmasPoems.length - 1);
+                option.textContent = title.replace(/_/g, ' ');
+                christmasPoemSelect.appendChild(option);
+                poemIndex = christmasPoems.length - 1;
+                christmasPoemSelect.value = String(poemIndex);
+                christmasPoemTitleInput.value = '';
+                christmasPoemStatus.textContent = `"${title}" wurde geprüft und zur Auswahlliste hinzugefügt.`;
+                christmasPoemPreviewButton.disabled = false;
+            } catch (error) {
+                christmasPoemStatus.textContent = error.message === 'page missing'
+                    ? `Wikisource-Seite "${title}" wurde nicht gefunden.`
+                    : error.message === 'poem missing' || error.message === 'poem empty'
+                        ? `Auf "${title}" wurde kein gültiger Gedichttext erkannt.`
+                        : error.message === 'poem too long'
+                            ? `"${title}" ist länger als der Gedichtpuffer.`
+                            : 'Titel konnte nicht bei Wikisource geprüft werden.';
+            } finally {
+                christmasPoemAdd.disabled = !(ws && ws.readyState === WebSocket.OPEN);
+            }
         });
 
         christmasPoemPreviewButton.addEventListener('click', () => {
@@ -776,6 +834,8 @@
                 christmasPoemEnabled.disabled = false;
                 christmasPoemSelect.disabled = false;
                 christmasPoemPreviewButton.disabled = false;
+                christmasPoemTitleInput.disabled = false;
+                christmasPoemAdd.disabled = false;
                 alarmTime.disabled = false;
                 alarmEnabled.disabled = false;
                 const requestState = () => {
@@ -864,6 +924,8 @@
                 snowflakeEnabled.disabled = true;
                 christmasPoemEnabled.disabled = true;
                 christmasPoemSelect.disabled = true;
+                christmasPoemTitleInput.disabled = true;
+                christmasPoemAdd.disabled = true;
                 christmasPoemPreviewButton.disabled = true;
                 christmasPoemSelectButton.disabled = true;
                 christmasPoemNext.disabled = true;
