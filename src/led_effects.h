@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 void setupLEDs();
+void clear_leds_for_sleep();
 void led_render_task(void *pvParameters);
 
 // One row-major RGB888 frame, starting with the top-left visible pixel.

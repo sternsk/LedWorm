@@ -19,6 +19,7 @@
         .input-group { display: flex; gap: 10px; margin-bottom: 10px; }
         input[type="text"] { flex: 1; padding: 10px; border-radius: 4px; border: 1px solid #555; background: #444; color: #fff; font-size: 16px; }
         input[type="time"] { padding: 8px; border-radius: 4px; border: 1px solid #555; background: #444; color: #fff; font-size: 16px; color-scheme: dark; }
+        input[type="number"] { width: 72px; padding: 8px; border-radius: 4px; border: 1px solid #555; background: #444; color: #fff; font-size: 16px; }
         input[type="text"]:focus { border-color: #00ffff; outline: none; }
         #christmas-poem-preview { max-height: 240px; overflow-y: auto; margin: 12px 0 0; padding: 12px;
             border: 1px solid #555; border-radius: 4px; background: #222; color: #eee;
@@ -229,6 +230,16 @@
                 </label>
             </div>
             <p id="alarm-status" role="status" aria-live="polite"></p>
+            <form id="sleep-form" style="margin-top:20px; border-top:1px solid #555; padding-top:16px;">
+                <label>Tägliche Schlaf- und Aufwachzeiten</label>
+                <div id="sleep-entries"></div>
+                <div class="input-group" style="margin-top:10px;">
+                    <button type="button" id="sleep-add" disabled>Zeitraum hinzufügen</button>
+                    <button type="submit" id="sleep-button" disabled>Zeitplan speichern</button>
+                </div>
+                <p id="sleep-status" role="status" aria-live="polite"></p>
+                <small>Die Zeiten gelten täglich nach lokaler Gerätezeit. Zeiträume über Mitternacht sind möglich; maximal 8 Zeiträume.</small>
+            </form>
         </div>
         <div class="join-box" id="chime-section" hidden>
             <p>Drei Klangstäbe:</p>
@@ -353,6 +364,58 @@
         const marqueeFile = document.getElementById('marquee-file');
         const marqueeFileSend = document.getElementById('marquee-file-send');
         const marqueeFileStatus = document.getElementById('marquee-file-status');
+        const sleepForm = document.getElementById('sleep-form');
+        const sleepEntries = document.getElementById('sleep-entries');
+        const sleepAdd = document.getElementById('sleep-add');
+        const sleepButton = document.getElementById('sleep-button');
+        const sleepStatus = document.getElementById('sleep-status');
+        function addSleepEntry(sleep = '22:00', wake = '07:00') {
+            if (sleepEntries.children.length >= 8) return;
+            const row = document.createElement('div');
+            row.className = 'input-group';
+            row.style.alignItems = 'center';
+            row.innerHTML = '<label>Schlafen <input type="time" data-sleep required value="22:00"></label>' +
+                '<label>Aufwachen <input type="time" data-wake required value="07:00"></label>' +
+                '<button type="button" data-remove aria-label="Zeitraum entfernen">Entfernen</button>';
+            row.querySelector('[data-sleep]').value = sleep;
+            row.querySelector('[data-wake]').value = wake;
+            row.querySelector('[data-remove]').addEventListener('click', () => {
+                row.remove();
+                sleepAdd.disabled = sleepButton.disabled || sleepEntries.children.length >= 8;
+            });
+            sleepEntries.appendChild(row);
+            sleepAdd.disabled = sleepAdd.disabled || sleepEntries.children.length >= 8;
+        }
+        function setSleepControlsEnabled(enabled) {
+            sleepButton.disabled = !enabled;
+            sleepAdd.disabled = !enabled || sleepEntries.children.length >= 8;
+            sleepEntries.querySelectorAll('input, button').forEach(control => { control.disabled = !enabled; });
+        }
+        function showSleepSchedule(entries) {
+            sleepEntries.replaceChildren();
+            for (const entry of entries) addSleepEntry(entry.sleep, entry.wake);
+            setSleepControlsEnabled(true);
+        }
+        sleepAdd.addEventListener('click', () => addSleepEntry());
+        sleepForm.addEventListener('submit', event => {
+            event.preventDefault();
+            const entries = [...sleepEntries.children].map(row => ({
+                sleep: row.querySelector('[data-sleep]').value,
+                wake: row.querySelector('[data-wake]').value
+            }));
+            if (entries.some(entry => !entry.sleep || !entry.wake || entry.sleep === entry.wake)) {
+                sleepStatus.textContent = 'Bitte für jeden Zeitraum unterschiedliche Schlaf- und Aufwachzeiten wählen.';
+                return;
+            }
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                sleepStatus.textContent = 'Keine Verbindung zu LedWorm.';
+                return;
+            }
+            sleepButton.disabled = true;
+            sleepAdd.disabled = true;
+            sleepStatus.textContent = 'Zeitplan wird gespeichert …';
+            ws.send(JSON.stringify({type:'sleep_schedule_set', entries}));
+        });
         const clockEnabled = document.getElementById('clock-enabled');
         const snowflakeEnabled = document.getElementById('snowflake-enabled');
         const christmasPoemEnabled = document.getElementById('christmas-poem-enabled');
@@ -857,10 +920,12 @@
                 christmasPoemAdd.disabled = false;
                 alarmTime.disabled = false;
                 alarmEnabled.disabled = false;
+                setSleepControlsEnabled(true);
                 const requestState = () => {
                     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:'state'}));
                 };
                 requestState();
+                ws.send(JSON.stringify({type:'sleep_schedule_get'}));
                 ws.send(JSON.stringify({type:'poem_titles'}));
                 stateTimer = setInterval(requestState, 200);
                 poemDateTimer = setInterval(() => {
@@ -874,6 +939,18 @@
                 try { data = JSON.parse(event.data); } catch { return; }
                 if (data.type === 'poem_titles') {
                     addStoredPoemTitles(data.titles);
+                    return;
+                }
+                if (data.type === 'sleep_schedule_state') {
+                    if (Array.isArray(data.entries)) {
+                        showSleepSchedule(data.entries);
+                        sleepStatus.textContent = 'Täglicher Zeitplan gespeichert.';
+                    }
+                    return;
+                }
+                if (data.type === 'sleep_schedule_error') {
+                    sleepStatus.textContent = 'Der Zeitplan konnte nicht gespeichert werden. Prüfe die Uhrzeiten und versuche es erneut.';
+                    setSleepControlsEnabled(true);
                     return;
                 }
                 if (data.type === 'poem_settings') {
@@ -992,6 +1069,7 @@
                 christmasPoemNext.disabled = true;
                 alarmTime.disabled = true;
                 alarmEnabled.disabled = true;
+                setSleepControlsEnabled(false);
                 chimeButtons.forEach(button => { button.disabled = true; });
                 melodyRecording = false;
                 melodyRecord.textContent = 'Aufnahme starten';

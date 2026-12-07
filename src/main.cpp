@@ -3,6 +3,7 @@
 #include "led_effects.h"
 #include "player_manager.h"
 #include "chimes.h"
+#include "sleep_manager.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -29,4 +30,5 @@ extern "C" void app_main(void) {
                                           8192, nullptr, 5, nullptr, 1) == pdPASS
                         ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(wifi_manager_start(network_changed));
+    ESP_ERROR_CHECK(sleep_manager_start());
 }

@@ -5,6 +5,7 @@
 #include "wifi_manager.h"
 #include "led_effects.h"
 #include "chimes.h"
+#include "sleep_manager.h"
 #include "poem_store.h"
 #include "esp_wifi.h"
 #include <stdio.h>
@@ -22,6 +23,45 @@ static const char *TAG = "WEB_SERVER";
 constexpr size_t MAX_WS_FRAME_SIZE = 768;
 constexpr const char *SETTINGS_NAMESPACE = "ledworm_ui";
 static esp_err_t send_ws_json(httpd_req_t *req, const char *json);
+
+static esp_err_t send_sleep_schedule(httpd_req_t *req) {
+    sleep_interval_t entries[SLEEP_SCHEDULE_MAX_ENTRIES] = {};
+    const uint8_t count = sleep_manager_get_schedule(entries, SLEEP_SCHEDULE_MAX_ENTRIES);
+    cJSON *root = cJSON_CreateObject();
+    cJSON *array = cJSON_CreateArray();
+    if (!root || !array) { cJSON_Delete(root); cJSON_Delete(array); return ESP_ERR_NO_MEM; }
+    cJSON_AddStringToObject(root, "type", "sleep_schedule_state");
+    cJSON_AddItemToObject(root, "entries", array);
+    for (uint8_t i = 0; i < count && i < SLEEP_SCHEDULE_MAX_ENTRIES; ++i) {
+        cJSON *entry = cJSON_CreateObject();
+        if (!entry) { cJSON_Delete(root); return ESP_ERR_NO_MEM; }
+        char sleep_time[6], wake_time[6];
+        snprintf(sleep_time, sizeof(sleep_time), "%02u:%02u", entries[i].sleep_hour,
+                 entries[i].sleep_minute);
+        snprintf(wake_time, sizeof(wake_time), "%02u:%02u", entries[i].wake_hour,
+                 entries[i].wake_minute);
+        cJSON_AddStringToObject(entry, "sleep", sleep_time);
+        cJSON_AddStringToObject(entry, "wake", wake_time);
+        cJSON_AddItemToArray(array, entry);
+    }
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!json) return ESP_ERR_NO_MEM;
+    const esp_err_t result = send_ws_json(req, json);
+    cJSON_free(json);
+    return result;
+}
+
+static bool parse_clock_time(const cJSON *value, uint8_t &hour, uint8_t &minute) {
+    if (!cJSON_IsString(value) || strlen(value->valuestring) != 5 ||
+        value->valuestring[2] != ':') return false;
+    const char *text = value->valuestring;
+    if (text[0] < '0' || text[0] > '9' || text[1] < '0' || text[1] > '9' ||
+        text[3] < '0' || text[3] > '9' || text[4] < '0' || text[4] > '9') return false;
+    hour = uint8_t((text[0] - '0') * 10 + text[1] - '0');
+    minute = uint8_t((text[3] - '0') * 10 + text[4] - '0');
+    return hour < 24 && minute < 60;
+}
 
 static esp_err_t save_poem_settings(bool enabled, int index) {
     nvs_handle_t handle;
@@ -326,6 +366,29 @@ static esp_err_t ws_handler(httpd_req_t *req) {
                 if (!valid || !setAlarm(cJSON_IsTrue(enabled), uint8_t(hour->valueint),
                                         uint8_t(minute->valueint))) {
                     ESP_LOGW(TAG, "Ungueltige Weckzeit von fd=%d", client_fd);
+                }
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "sleep_schedule_get") == 0) {
+                ret = send_sleep_schedule(req);
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "sleep_schedule_set") == 0) {
+                const cJSON *array = cJSON_GetObjectItemCaseSensitive(root, "entries");
+                const int count = cJSON_IsArray(array) ? cJSON_GetArraySize(array) : -1;
+                sleep_interval_t entries[SLEEP_SCHEDULE_MAX_ENTRIES] = {};
+                bool valid = count >= 0 && count <= SLEEP_SCHEDULE_MAX_ENTRIES;
+                for (int i = 0; valid && i < count; ++i) {
+                    const cJSON *entry = cJSON_GetArrayItem(array, i);
+                    valid = cJSON_IsObject(entry) &&
+                        parse_clock_time(cJSON_GetObjectItemCaseSensitive(entry, "sleep"),
+                                         entries[i].sleep_hour, entries[i].sleep_minute) &&
+                        parse_clock_time(cJSON_GetObjectItemCaseSensitive(entry, "wake"),
+                                         entries[i].wake_hour, entries[i].wake_minute) &&
+                        (entries[i].sleep_hour != entries[i].wake_hour ||
+                         entries[i].sleep_minute != entries[i].wake_minute);
+                }
+                if (!valid || !sleep_manager_set_schedule(entries, uint8_t(count))) {
+                    ESP_LOGW(TAG, "Ungueltiger Schlafzeitplan von fd=%d", client_fd);
+                    ret = send_ws_json(req, "{\"type\":\"sleep_schedule_error\"}");
+                } else {
+                    ret = send_sleep_schedule(req);
                 }
             } else if (cJSON_IsString(type) && strcmp(type->valuestring, "chime") == 0) {
                 const cJSON *chime = cJSON_GetObjectItemCaseSensitive(root, "chime");

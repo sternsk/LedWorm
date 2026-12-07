@@ -73,6 +73,10 @@ void setupLEDs() {
              MATRIX_PHYSICAL_COLUMNS, MATRIX_HEIGHT, MATRIX_WIDTH, MATRIX_HEIGHT);
 }
 
+void clear_leds_for_sleep() {
+    if (led_strip) ESP_ERROR_CHECK(led_strip_clear(led_strip));
+}
+
 void led_render_task(void *) {
     setupLEDs();
     TickType_t lastWake = xTaskGetTickCount();
