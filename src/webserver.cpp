@@ -474,6 +474,9 @@ httpd_handle_t start_webserver(void) {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     // Acht WebSockets plus Platz für den Abruf der Controller-Seite.
     config.max_open_sockets = MAX_PLAYERS + 2;
+    // WebSocket JSON parsing/state replies use substantially more stack than
+    // the default HTTP handlers, especially while multiple clients connect.
+    config.stack_size = 16384;
     config.lru_purge_enable = true;
     config.close_fn = [](httpd_handle_t, int fd) {
         removePlayer(fd);

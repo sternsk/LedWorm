@@ -25,9 +25,9 @@ extern "C" void app_main(void) {
     ESP_ERROR_CHECK(player_manager_init() ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(chimes_init());
     // MatrixRenderer keeps several full-frame work buffers on this task's stack.
-    // Animated overlays add their own geometry scratch space while rendering.
+    // A connected player increases the render path's stack usage; keep extra headroom.
     ESP_ERROR_CHECK(xTaskCreatePinnedToCore(led_render_task, "led_render_task",
-                                          8192, nullptr, 5, nullptr, 1) == pdPASS
+                                          12288, nullptr, 5, nullptr, 1) == pdPASS
                         ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(wifi_manager_start(network_changed));
     ESP_ERROR_CHECK(sleep_manager_start());

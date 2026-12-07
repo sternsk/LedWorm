@@ -369,8 +369,9 @@
         const sleepAdd = document.getElementById('sleep-add');
         const sleepButton = document.getElementById('sleep-button');
         const sleepStatus = document.getElementById('sleep-status');
+        const sleepEntryCount = () => sleepEntries.children?.length ?? 0;
         function addSleepEntry(sleep = '22:00', wake = '07:00') {
-            if (sleepEntries.children.length >= 8) return;
+            if (sleepEntryCount() >= 8) return;
             const row = document.createElement('div');
             row.className = 'input-group';
             row.style.alignItems = 'center';
@@ -381,15 +382,15 @@
             row.querySelector('[data-wake]').value = wake;
             row.querySelector('[data-remove]').addEventListener('click', () => {
                 row.remove();
-                sleepAdd.disabled = sleepButton.disabled || sleepEntries.children.length >= 8;
+                sleepAdd.disabled = sleepButton.disabled || sleepEntryCount() >= 8;
             });
             sleepEntries.appendChild(row);
             sleepAdd.disabled = sleepAdd.disabled || sleepEntries.children.length >= 8;
         }
         function setSleepControlsEnabled(enabled) {
             sleepButton.disabled = !enabled;
-            sleepAdd.disabled = !enabled || sleepEntries.children.length >= 8;
-            sleepEntries.querySelectorAll('input, button').forEach(control => { control.disabled = !enabled; });
+            sleepAdd.disabled = !enabled || sleepEntryCount() >= 8;
+            sleepEntries.querySelectorAll?.('input, button').forEach(control => { control.disabled = !enabled; });
         }
         function showSleepSchedule(entries) {
             sleepEntries.replaceChildren();

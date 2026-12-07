@@ -6,11 +6,15 @@
 #include "player_manager.h"
 #include "matrix_renderer.h"
 #include "chimes.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include <algorithm>
+#include <atomic>
 
 static const char *LED_TAG = "LED_TASK";
 static led_strip_handle_t led_strip;
+static SemaphoreHandle_t led_strip_mutex;
+static std::atomic<bool> led_sleep_requested{false};
 static MatrixRenderer renderer;
 static portMUX_TYPE image_mux = portMUX_INITIALIZER_UNLOCKED;
 static rgb_pixel_t uploaded_image[PIXEL_COUNT] = {};
@@ -47,6 +51,8 @@ static bool uploaded_image_snapshot(rgb_pixel_t *destination) {
 
 // Initialisierung des nativen RMT-Treibers von Espressif
 void setupLEDs() {
+    led_strip_mutex = xSemaphoreCreateMutex();
+    ESP_ERROR_CHECK(led_strip_mutex ? ESP_OK : ESP_ERR_NO_MEM);
     led_strip_config_t strip_config = {
         .strip_gpio_num = LED_PIN,
         .max_leds = PIXEL_COUNT,
@@ -74,7 +80,13 @@ void setupLEDs() {
 }
 
 void clear_leds_for_sleep() {
-    if (led_strip) ESP_ERROR_CHECK(led_strip_clear(led_strip));
+    if (!led_strip || !led_strip_mutex) return;
+    led_sleep_requested.store(true);
+    ESP_ERROR_CHECK(xSemaphoreTake(led_strip_mutex, portMAX_DELAY) == pdTRUE
+                        ? ESP_OK : ESP_ERR_TIMEOUT);
+    const esp_err_t err = led_strip_clear(led_strip);
+    xSemaphoreGive(led_strip_mutex);
+    ESP_ERROR_CHECK(err);
 }
 
 void led_render_task(void *) {
@@ -82,6 +94,7 @@ void led_render_task(void *) {
     TickType_t lastWake = xTaskGetTickCount();
     const TickType_t frameTicks = pdMS_TO_TICKS(20); // 50 Frames pro Sekunde
     while (true) {
+        if (led_sleep_requested.load()) vTaskSuspend(nullptr);
         static player_frame_t players[MAX_PLAYERS];
         static rgb_pixel_t image_pixels[PIXEL_COUNT];
         vitamin_frame_t vitamin;
@@ -101,11 +114,18 @@ void led_render_task(void *) {
             &alarm, &snowflake);
         const auto *pixels = uploaded_image_snapshot(image_pixels)
             ? image_pixels : renderer.pixels();
+        ESP_ERROR_CHECK(xSemaphoreTake(led_strip_mutex, portMAX_DELAY) == pdTRUE
+                            ? ESP_OK : ESP_ERR_TIMEOUT);
+        if (led_sleep_requested.load()) {
+            xSemaphoreGive(led_strip_mutex);
+            vTaskSuspend(nullptr);
+        }
         for (size_t i = 0; i < PIXEL_COUNT; ++i) {
             ESP_ERROR_CHECK(led_strip_set_pixel(led_strip, i,
                 pixels[i].r, pixels[i].g, pixels[i].b));
         }
         ESP_ERROR_CHECK(led_strip_refresh(led_strip));
+        xSemaphoreGive(led_strip_mutex);
         vTaskDelayUntil(&lastWake, frameTicks);
     }
 }
