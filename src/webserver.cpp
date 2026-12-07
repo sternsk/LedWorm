@@ -20,6 +20,35 @@
 static const char *TAG = "WEB_SERVER";
 // Quotes and backslashes can each need one additional byte in JSON.
 constexpr size_t MAX_WS_FRAME_SIZE = 768;
+constexpr const char *SETTINGS_NAMESPACE = "ledworm_ui";
+static esp_err_t send_ws_json(httpd_req_t *req, const char *json);
+
+static esp_err_t save_poem_settings(bool enabled, int index) {
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(SETTINGS_NAMESPACE, NVS_READWRITE, &handle);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(handle, "poem_on", enabled ? 1 : 0);
+    if (err == ESP_OK) err = nvs_set_i32(handle, "poem_idx", index);
+    if (err == ESP_OK) err = nvs_commit(handle);
+    nvs_close(handle);
+    return err;
+}
+
+static esp_err_t send_poem_settings(httpd_req_t *req) {
+    uint8_t enabled = 0;
+    int32_t index = -1;
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(SETTINGS_NAMESPACE, NVS_READONLY, &handle);
+    if (err == ESP_OK) {
+        nvs_get_u8(handle, "poem_on", &enabled);
+        nvs_get_i32(handle, "poem_idx", &index);
+        nvs_close(handle);
+    } else if (err != ESP_ERR_NVS_NOT_FOUND) return err;
+    char json[96];
+    snprintf(json, sizeof(json), "{\"type\":\"poem_settings\",\"enabled\":%s,\"index\":%ld}",
+             enabled ? "true" : "false", static_cast<long>(index));
+    return send_ws_json(req, json);
+}
 
 extern const uint8_t index_html_start[] asm("_binary_index_html_start");
 extern const uint8_t index_html_end[]   asm("_binary_index_html_end");
@@ -259,6 +288,13 @@ static esp_err_t ws_handler(httpd_req_t *req) {
                 if (!cJSON_IsString(text) || !setMarqueeText(text->valuestring)) {
                     ESP_LOGW(TAG, "Ungültiger Lauftext von fd=%d", client_fd);
                 }
+            } else if (cJSON_IsString(type) && strcmp(type->valuestring, "poem_settings") == 0) {
+                const cJSON *enabled = cJSON_GetObjectItemCaseSensitive(root, "enabled");
+                const cJSON *index = cJSON_GetObjectItemCaseSensitive(root, "index");
+                if (!cJSON_IsBool(enabled) || !cJSON_IsNumber(index) || index->valuedouble < -1 ||
+                    index->valuedouble > 255 || std::floor(index->valuedouble) != index->valuedouble ||
+                    save_poem_settings(cJSON_IsTrue(enabled), index->valueint) != ESP_OK)
+                    ESP_LOGW(TAG, "Ungueltige Weihnachtsgedichteinstellung von fd=%d", client_fd);
             } else if (cJSON_IsString(type) && strcmp(type->valuestring, "marquee_speed") == 0) {
                 const cJSON *speed = cJSON_GetObjectItemCaseSensitive(root, "speed");
                 if (!cJSON_IsNumber(speed) || !setMarqueeSpeed(speed->valuedouble)) {
@@ -325,6 +361,7 @@ static esp_err_t ws_handler(httpd_req_t *req) {
                     ESP_LOGW(TAG, "Ungueltige Stundenmelodie von fd=%d", client_fd);
             } else if (cJSON_IsString(type) && strcmp(type->valuestring, "poem_titles") == 0) {
                 ret = send_poem_titles(req);
+                if (ret == ESP_OK) ret = send_poem_settings(req);
             } else if (cJSON_IsString(type) && strcmp(type->valuestring, "poem_title_add") == 0) {
                 const cJSON *title = cJSON_GetObjectItemCaseSensitive(root, "title");
                 esp_err_t result = cJSON_IsString(title)

@@ -586,6 +586,11 @@
         let poemDate = '';
         let poemIndex = -1;
         let loadedPoem = null;
+        let restoringPoemSettings = false;
+        function savePoemSettings() {
+            if (restoringPoemSettings || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({type:'poem_settings', enabled:christmasPoemEnabled.checked, index:poemIndex}));
+        }
 
         function stopDailyPoem(clearDisplay) {
             christmasPoemEnabled.checked = false;
@@ -688,6 +693,7 @@
         }
 
         christmasPoemEnabled.addEventListener('change', () => {
+            savePoemSettings();
             if (christmasPoemEnabled.checked) loadDailyPoem(true, false);
             else {
                 stopDailyPoem(true);
@@ -699,11 +705,13 @@
             if (!christmasPoemEnabled.checked || christmasPoemNext.disabled) return;
             poemIndex = (poemIndex + 1) % christmasPoems.length;
             christmasPoemSelect.value = String(poemIndex);
+            savePoemSettings();
             loadDailyPoem(false, false);
         });
 
         christmasPoemSelect.addEventListener('change', () => {
             poemIndex = Number(christmasPoemSelect.value);
+            savePoemSettings();
             loadedPoem = null;
             christmasPoemPreview.hidden = true;
             christmasPoemPreview.textContent = '';
@@ -756,6 +764,7 @@
             clockEnabled.checked = false;
             snowflakeEnabled.checked = false;
             christmasPoemEnabled.checked = true;
+            savePoemSettings();
             christmasPoemStatus.textContent = `${loadedPoem.title} - wird auf der Matrix angezeigt.`;
         });
 
@@ -865,6 +874,18 @@
                 try { data = JSON.parse(event.data); } catch { return; }
                 if (data.type === 'poem_titles') {
                     addStoredPoemTitles(data.titles);
+                    return;
+                }
+                if (data.type === 'poem_settings') {
+                    restoringPoemSettings = true;
+                    const index = Number(data.index);
+                    if (Number.isInteger(index) && index >= 0 && index < christmasPoems.length) {
+                        poemIndex = index;
+                        christmasPoemSelect.value = String(index);
+                    }
+                    christmasPoemEnabled.checked = data.enabled === true;
+                    restoringPoemSettings = false;
+                    if (christmasPoemEnabled.checked) loadDailyPoem(false, true);
                     return;
                 }
                 if (data.type === 'poem_title_saved') {
